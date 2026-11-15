@@ -10,14 +10,17 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import type { UserRole } from '@/lib/types';
 
 export default function PenggunaPage() {
   const [users, setUsers] = useState<AppUser[]>([]);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [role, setRole] = useState<UserRole>('pengurus');
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -39,13 +42,14 @@ export default function PenggunaPage() {
         uid: localId,
         email: email.trim(),
         name: name.trim(),
-        role: 'pengurus',
+        role,
         createdAt: Date.now(),
       });
       setName('');
       setEmail('');
       setPassword('');
-      toast.success('Pengurus ditambahkan');
+      setRole('pengurus');
+      toast.success('Pengguna ditambahkan');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Gagal menambahkan pengguna');
     } finally {
@@ -71,11 +75,11 @@ export default function PenggunaPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Tambah Pengurus</CardTitle>
-          <CardDescription>Akun pengurus hanya bisa mengelola pengumuman.</CardDescription>
+          <CardTitle className="text-base">Tambah Pengguna</CardTitle>
+          <CardDescription>Pengurus hanya bisa kelola pengumuman/hadits/kas. Admin akses penuh.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-4">
             <div className="space-y-2">
               <Label>Nama</Label>
               <Input value={name} onChange={(e) => setName(e.target.value)} />
@@ -88,9 +92,21 @@ export default function PenggunaPage() {
               <Label>Password</Label>
               <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
             </div>
+            <div className="space-y-2">
+              <Label>Role</Label>
+              <Select value={role} onValueChange={(v) => setRole(v as UserRole)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="pengurus">Pengurus</SelectItem>
+                  <SelectItem value="admin">Admin</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
           <Button onClick={handleAdd} disabled={submitting}>
-            {submitting ? 'Menambahkan...' : 'Tambah Pengurus'}
+            {submitting ? 'Menambahkan...' : 'Tambah Pengguna'}
           </Button>
         </CardContent>
       </Card>
