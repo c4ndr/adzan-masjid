@@ -1,9 +1,36 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { readFile, unlink, stat } from 'fs/promises';
-import { createReadStream } from 'fs';
-import { Readable } from 'stream';
+import { createReadStream, ReadStream } from 'fs';
 import path from 'path';
 import { requireSignedIn } from '@/lib/api-auth';
+
+// Readable.toWeb() lempar ERR_INVALID_STATE (uncaught) kalau klien cancel request
+// di tengah stream (misal video/audio di /display ganti-ganti) — controller ditutup
+// dua kali. Bungkus manual supaya tiap operasi controller aman dari race itu.
+function nodeStreamToWeb(nodeStream: ReadStream): ReadableStream<Uint8Array> {
+  return new ReadableStream({
+    start(controller) {
+      nodeStream.on('data', (chunk) => {
+        try {
+          controller.enqueue(chunk as Uint8Array);
+        } catch {}
+      });
+      nodeStream.on('end', () => {
+        try {
+          controller.close();
+        } catch {}
+      });
+      nodeStream.on('error', (err) => {
+        try {
+          controller.error(err);
+        } catch {}
+      });
+    },
+    cancel() {
+      nodeStream.destroy();
+    },
+  });
+}
 
 const UPLOADS_DIR = '/home/candra/adzan-masjid-uploads';
 
@@ -51,7 +78,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ path
     const match = /bytes=(\d*)-(\d*)/.exec(range);
     const start = match?.[1] ? parseInt(match[1], 10) : 0;
     const end = match?.[2] ? parseInt(match[2], 10) : stats.size - 1;
-    const stream = Readable.toWeb(createReadStream(resolved, { start, end })) as ReadableStream;
+    const stream = nodeStreamToWeb(createReadStream(resolved, { start, end }));
 
     return new NextResponse(stream, {
       status: 206,
