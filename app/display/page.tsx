@@ -33,13 +33,6 @@ import { fetchNearestPhbi, type NearestPhbi } from '@/lib/phbi';
 
 const fredoka = Fredoka({ subsets: ['latin'], weight: ['400', '500', '600', '700'] });
 
-// Tema "paper" dirancang di atas kanvas referensi 1920px lebar (sama kayak mockup aslinya).
-// Halaman ini skala root font-size-nya ikut lebar viewport asli / 1920 (lihat applyScale di bawah),
-// jadi tiap px dari mockup cukup dibagi 16 buat jadi rem — otomatis ikut skala layar TV apa pun.
-function rem(px: number): string {
-  return `${px / 16}rem`;
-}
-
 type PrayerKey = keyof typeof PRAYER_LABELS;
 const PRAYER_ORDER: PrayerKey[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
 
@@ -317,16 +310,28 @@ const PAPER_CLOUDS: { left: number; top: number; width: number; height: number; 
   },
 ];
 
+// Kanvas tetap 1920x1080 (kayak mockup asli), discale UTUH (letterbox) biar proporsinya
+// SELALU sama persis di jendela/layar ukuran apa pun — beda dari layout lain di file ini
+// yang pakai scaling lebar-viewport-saja (lihat applyScale di DisplayPage), yang bikin tema
+// ini dulu "acak-acakan" kalau rasio jendela bukan 16:9 pas.
+function usePaperStageScale() {
+  const [scale, setScale] = useState(1);
+  useEffect(() => {
+    function update() {
+      setScale(Math.min(window.innerWidth / 1920, window.innerHeight / 1080));
+    }
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+  return scale;
+}
+
 function PaperDecor() {
   return (
-    <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
+    <div className="pointer-events-none absolute inset-0 overflow-hidden" style={{ zIndex: 0 }}>
       {PAPER_STARS.map(([x, y, s], i) => (
-        <svg
-          key={i}
-          viewBox="0 0 24 24"
-          className="absolute"
-          style={{ left: rem(x), top: rem(y), width: rem(s), height: rem(s) }}
-        >
+        <svg key={i} viewBox="0 0 24 24" className="absolute" style={{ left: x, top: y, width: s, height: s }}>
           <path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7.1L12 17.3 5.8 21l1.6-7.1L2 9.2l7.1-.6z" fill="#EBC789" />
         </svg>
       ))}
@@ -335,18 +340,18 @@ function PaperDecor() {
           key={i}
           className="absolute"
           style={{
-            left: rem(cloud.left),
-            top: rem(cloud.top),
-            width: rem(cloud.width),
-            height: rem(cloud.height),
-            filter: 'drop-shadow(0 0.375rem 0 rgba(47,74,107,.15)) drop-shadow(0 0.625rem 0.875rem rgba(47,74,107,.15))',
+            left: cloud.left,
+            top: cloud.top,
+            width: cloud.width,
+            height: cloud.height,
+            filter: 'drop-shadow(0 6px 0 rgba(47,74,107,.15)) drop-shadow(0 10px 14px rgba(47,74,107,.15))',
           }}
         >
           {cloud.puffs.map((p, j) => (
             <i
               key={j}
               className="absolute block rounded-full bg-white"
-              style={{ left: rem(p.left), bottom: rem(p.bottom), width: rem(p.width), height: rem(p.height) }}
+              style={{ left: p.left, bottom: p.bottom, width: p.width, height: p.height }}
             />
           ))}
         </div>
@@ -355,159 +360,237 @@ function PaperDecor() {
   );
 }
 
-function PaperMainCards({
+function PaperStage({
+  mosque,
   now,
+  hijri,
+  timings,
   nextEvent,
   countdown,
   iqomahDelays,
+  tickerText,
+  marqueeDurationSec,
 }: {
+  mosque: MosqueConfig | null;
   now: Date;
+  hijri: HijriDate | null;
+  timings: PrayerTimes | null;
   nextEvent: { type: 'adzan' | 'iqomah'; key: PrayerKey; time: Date } | null;
   countdown: string;
   iqomahDelays: Record<PrayerKey, number>;
+  tickerText: string;
+  marqueeDurationSec: number;
 }) {
+  const scale = usePaperStageScale();
   const hhmm = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
   const ss = String(now.getSeconds()).padStart(2, '0');
+  const masehi = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const menujuLabel = nextEvent?.type === 'iqomah' ? 'MENUJU IQOMAH' : 'MENUJU ADZAN';
   const nextTimeText = nextEvent ? nextEvent.time.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '';
 
   return (
-    <div className="relative z-0 flex w-full" style={{ gap: rem(40), height: rem(440) }}>
-      <div
-        className="flex min-w-0"
-        style={{
-          flex: '1.55 1 0',
-          background: '#EFCB92',
-          borderRadius: rem(36),
-          padding: rem(18),
-          boxShadow: '0 0.375rem 0 rgba(47,74,107,.18), 0 1rem 1.875rem rgba(47,74,107,.18)',
-        }}
-      >
-        <div
-          className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden"
-          style={{ background: '#FFFFFF', borderRadius: rem(22) }}
-        >
-          <div className="absolute flex items-end" style={{ left: rem(36), bottom: 0, gap: rem(10) }}>
-            <div style={{ background: '#E4F1F1', width: rem(34), height: rem(170), borderRadius: `${rem(17)} ${rem(17)} 0 0` }} />
-            <div className="flex flex-col items-center">
-              <div style={{ background: '#E4F1F1', width: rem(120), height: rem(90), borderRadius: `${rem(60)} ${rem(60)} ${rem(8)} ${rem(8)}` }} />
-              <div style={{ background: '#E4F1F1', width: rem(160), height: rem(70) }} />
-            </div>
-            <div style={{ background: '#E4F1F1', width: rem(34), height: rem(170), borderRadius: `${rem(17)} ${rem(17)} 0 0` }} />
-          </div>
-          <div className="absolute flex items-end" style={{ right: rem(40), bottom: 0, gap: rem(8) }}>
-            <div className="flex flex-col items-center">
-              <div style={{ background: '#E4F1F1', width: rem(70), height: rem(56), borderRadius: `${rem(35)} ${rem(35)} ${rem(6)} ${rem(6)}` }} />
-              <div style={{ background: '#E4F1F1', width: rem(96), height: rem(60) }} />
-            </div>
-            <div style={{ background: '#E4F1F1', width: rem(28), height: rem(140), borderRadius: `${rem(14)} ${rem(14)} 0 0` }} />
-          </div>
+    <div
+      className="fixed left-1/2 top-1/2 overflow-hidden"
+      style={{
+        width: 1920,
+        height: 1080,
+        background: '#D4E9E9',
+        color: '#2F4A6B',
+        fontFamily: fredoka.style.fontFamily,
+        transform: `translate(-50%, -50%) scale(${scale})`,
+        transformOrigin: 'center center',
+      }}
+    >
+      <PaperDecor />
 
-          <div className="relative font-semibold" style={{ fontSize: rem(28), letterSpacing: rem(8), color: '#4C7F82' }}>
-            WAKTU SEKARANG
-          </div>
-          <div className="relative flex items-baseline" style={{ marginTop: rem(6) }}>
-            <span className="font-semibold tabular-nums" style={{ fontSize: rem(250), color: '#2F4A6B', lineHeight: 1 }}>
-              {hhmm}
-            </span>
-            <span className="font-semibold tabular-nums" style={{ fontSize: rem(96), color: '#B9853F', marginLeft: rem(12) }}>
-              {ss}
-            </span>
-          </div>
-          <div className="relative font-medium" style={{ marginTop: rem(4), fontSize: rem(30), color: '#4C7F82' }}>
-            Waktu Indonesia Barat
-          </div>
-        </div>
-      </div>
-
-      <div className="relative min-w-0" style={{ flex: '1 1 0' }}>
-        <div
-          className="absolute"
-          style={{ inset: `${rem(14)} ${rem(-14)} ${rem(-14)} ${rem(14)}`, background: '#8EC3C4', borderRadius: rem(36) }}
-        />
-        <div
-          className="absolute flex flex-col justify-between overflow-hidden"
-          style={{ inset: 0, background: '#2F4A6B', borderRadius: rem(36), padding: `${rem(48)} ${rem(52)}` }}
-        >
-          <div className="lantern absolute flex flex-col items-center" style={{ right: rem(58), top: 0 }}>
-            <div style={{ width: rem(3), height: rem(70), background: '#F2CF95' }} />
-            <div
-              style={{ width: rem(40), height: rem(22), background: '#F2CF95', borderRadius: `${rem(20)} ${rem(20)} ${rem(4)} ${rem(4)}` }}
-            />
-            <div
-              className="flex items-center justify-center"
-              style={{ width: rem(56), height: rem(76), background: '#8EC3C4', borderRadius: rem(8) }}
-            >
-              <div
-                style={{ width: rem(24), height: rem(50), background: '#FFF4DC', borderRadius: `${rem(12)} ${rem(12)} ${rem(4)} ${rem(4)}` }}
-              />
-            </div>
-            <div
-              style={{
-                width: 0,
-                height: 0,
-                borderLeft: `${rem(28)} solid transparent`,
-                borderRight: `${rem(28)} solid transparent`,
-                borderTop: `${rem(26)} solid #F2CF95`,
-              }}
-            />
-          </div>
-          <div className="lantern absolute flex flex-col items-center" style={{ right: rem(150), top: 0, animationDelay: '-2s' }}>
-            <div style={{ width: rem(3), height: rem(30), background: '#F2CF95' }} />
-            <div
-              style={{ width: rem(30), height: rem(16), background: '#F2CF95', borderRadius: `${rem(15)} ${rem(15)} ${rem(3)} ${rem(3)}` }}
-            />
-            <div
-              className="flex items-center justify-center"
-              style={{ width: rem(40), height: rem(54), background: '#FFFFFF', borderRadius: rem(6) }}
-            >
-              <div
-                style={{ width: rem(16), height: rem(34), background: '#F2CF95', borderRadius: `${rem(8)} ${rem(8)} ${rem(3)} ${rem(3)}` }}
-              />
-            </div>
-            <div
-              style={{
-                width: 0,
-                height: 0,
-                borderLeft: `${rem(20)} solid transparent`,
-                borderRight: `${rem(20)} solid transparent`,
-                borderTop: `${rem(18)} solid #F2CF95`,
-              }}
-            />
-          </div>
-
-          <div className="flex flex-col" style={{ gap: rem(4) }}>
-            <div className="font-semibold" style={{ fontSize: rem(28), letterSpacing: rem(6), color: '#F2CF95' }}>
-              {menujuLabel}
-            </div>
-            <div className="font-bold" style={{ fontSize: rem(96), color: '#FFFFFF', lineHeight: 1.05 }}>
-              {nextEvent ? PRAYER_LABELS[nextEvent.key].toUpperCase() : ''}
-            </div>
-            <div className="font-medium" style={{ fontSize: rem(32), color: '#C9E2E3' }}>
-              pukul {nextTimeText}
-            </div>
-          </div>
-          <div className="flex flex-col" style={{ gap: rem(10) }}>
-            <div
-              className="self-start font-semibold tabular-nums"
-              style={{
-                background: '#F2CF95',
-                color: '#2F4A6B',
-                borderRadius: rem(22),
-                padding: `${rem(6)} ${rem(30)}`,
-                fontSize: rem(92),
-                lineHeight: 1.1,
-              }}
-            >
-              −{countdown}
-            </div>
-            {nextEvent?.type === 'adzan' && (
-              <div className="font-medium" style={{ fontSize: rem(24), color: '#C9E2E3' }}>
-                Iqamah {iqomahDelays[nextEvent.key]} menit setelah adzan
+      <div className="absolute flex flex-col" style={{ inset: '34px 64px 34px 64px', gap: 28, zIndex: 2 }}>
+        <div className="relative shrink-0" style={{ height: 160 }}>
+          <div className="absolute" style={{ inset: '14px -14px -14px 14px', background: '#8EC3C4', borderRadius: 80 }} />
+          <div
+            className="absolute flex items-center justify-between"
+            style={{ inset: 0, background: '#2F4A6B', borderRadius: 80, padding: '0 64px 0 48px' }}
+          >
+            <div className="flex items-center" style={{ gap: 36 }}>
+              <div className="relative shrink-0" style={{ width: 112, height: 112 }}>
+                <div
+                  className="absolute rounded-full"
+                  style={{ left: -14, top: -6, width: 104, height: 104, boxShadow: '26px 12px 0 0 #F2CF95' }}
+                />
               </div>
-            )}
+              <div className="flex flex-col" style={{ gap: 6 }}>
+                <div className="font-bold text-white" style={{ fontSize: 58, letterSpacing: 1, lineHeight: 1 }}>
+                  {mosque?.name ? mosque.name.toUpperCase() : 'NAMA MASJID'}
+                </div>
+                {mosque?.address && (
+                  <div className="font-medium" style={{ fontSize: 26, color: '#C9E2E3' }}>
+                    {mosque.address}
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="flex flex-col items-end" style={{ gap: 8 }}>
+              <div className="font-semibold text-white" style={{ fontSize: 34 }}>
+                {masehi}
+              </div>
+              {hijri && (
+                <div className="font-medium" style={{ fontSize: 30, color: '#F2CF95' }}>
+                  {formatHijriDate(hijri)}
+                </div>
+              )}
+            </div>
           </div>
         </div>
+
+        <div className="flex shrink-0" style={{ gap: 40, height: 440 }}>
+          <div
+            className="flex min-w-0"
+            style={{
+              flex: '1.55 1 0',
+              background: '#EFCB92',
+              borderRadius: 36,
+              padding: 18,
+              boxShadow: '0 6px 0 rgba(47,74,107,.18), 0 16px 30px rgba(47,74,107,.18)',
+            }}
+          >
+            <div
+              className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden"
+              style={{ background: '#FFFFFF', borderRadius: 22 }}
+            >
+              <div className="absolute flex items-end" style={{ left: 36, bottom: 0, gap: 10 }}>
+                <div style={{ background: '#E4F1F1', width: 34, height: 170, borderRadius: '17px 17px 0 0' }} />
+                <div className="flex flex-col items-center">
+                  <div style={{ background: '#E4F1F1', width: 120, height: 90, borderRadius: '60px 60px 8px 8px' }} />
+                  <div style={{ background: '#E4F1F1', width: 160, height: 70 }} />
+                </div>
+                <div style={{ background: '#E4F1F1', width: 34, height: 170, borderRadius: '17px 17px 0 0' }} />
+              </div>
+              <div className="absolute flex items-end" style={{ right: 40, bottom: 0, gap: 8 }}>
+                <div className="flex flex-col items-center">
+                  <div style={{ background: '#E4F1F1', width: 70, height: 56, borderRadius: '35px 35px 6px 6px' }} />
+                  <div style={{ background: '#E4F1F1', width: 96, height: 60 }} />
+                </div>
+                <div style={{ background: '#E4F1F1', width: 28, height: 140, borderRadius: '14px 14px 0 0' }} />
+              </div>
+
+              <div className="relative font-semibold" style={{ fontSize: 28, letterSpacing: 8, color: '#4C7F82' }}>
+                WAKTU SEKARANG
+              </div>
+              <div className="relative flex items-baseline" style={{ marginTop: 6 }}>
+                <span className="font-semibold tabular-nums" style={{ fontSize: 250, color: '#2F4A6B', lineHeight: 1 }}>
+                  {hhmm}
+                </span>
+                <span className="font-semibold tabular-nums" style={{ fontSize: 96, color: '#B9853F', marginLeft: 12 }}>
+                  {ss}
+                </span>
+              </div>
+              <div className="relative font-medium" style={{ marginTop: 4, fontSize: 30, color: '#4C7F82' }}>
+                Waktu Indonesia Barat
+              </div>
+            </div>
+          </div>
+
+          <div className="relative min-w-0" style={{ flex: '1 1 0' }}>
+            <div className="absolute" style={{ inset: '14px -14px -14px 14px', background: '#8EC3C4', borderRadius: 36 }} />
+            <div
+              className="absolute flex flex-col justify-between overflow-hidden"
+              style={{ inset: 0, background: '#2F4A6B', borderRadius: 36, padding: '48px 52px' }}
+            >
+              <div className="lantern absolute flex flex-col items-center" style={{ right: 58, top: 0 }}>
+                <div style={{ width: 3, height: 70, background: '#F2CF95' }} />
+                <div style={{ width: 40, height: 22, background: '#F2CF95', borderRadius: '20px 20px 4px 4px' }} />
+                <div className="flex items-center justify-center" style={{ width: 56, height: 76, background: '#8EC3C4', borderRadius: 8 }}>
+                  <div style={{ width: 24, height: 50, background: '#FFF4DC', borderRadius: '12px 12px 4px 4px' }} />
+                </div>
+                <div
+                  style={{ width: 0, height: 0, borderLeft: '28px solid transparent', borderRight: '28px solid transparent', borderTop: '26px solid #F2CF95' }}
+                />
+              </div>
+              <div className="lantern absolute flex flex-col items-center" style={{ right: 150, top: 0, animationDelay: '-2s' }}>
+                <div style={{ width: 3, height: 30, background: '#F2CF95' }} />
+                <div style={{ width: 30, height: 16, background: '#F2CF95', borderRadius: '15px 15px 3px 3px' }} />
+                <div className="flex items-center justify-center" style={{ width: 40, height: 54, background: '#FFFFFF', borderRadius: 6 }}>
+                  <div style={{ width: 16, height: 34, background: '#F2CF95', borderRadius: '8px 8px 3px 3px' }} />
+                </div>
+                <div
+                  style={{ width: 0, height: 0, borderLeft: '20px solid transparent', borderRight: '20px solid transparent', borderTop: '18px solid #F2CF95' }}
+                />
+              </div>
+
+              <div className="flex flex-col" style={{ gap: 4 }}>
+                <div className="font-semibold" style={{ fontSize: 28, letterSpacing: 6, color: '#F2CF95' }}>
+                  {menujuLabel}
+                </div>
+                <div className="font-bold" style={{ fontSize: 96, color: '#FFFFFF', lineHeight: 1.05 }}>
+                  {nextEvent ? PRAYER_LABELS[nextEvent.key].toUpperCase() : ''}
+                </div>
+                <div className="font-medium" style={{ fontSize: 32, color: '#C9E2E3' }}>
+                  pukul {nextTimeText}
+                </div>
+              </div>
+              <div className="flex flex-col" style={{ gap: 10 }}>
+                <div
+                  className="self-start font-semibold tabular-nums"
+                  style={{ background: '#F2CF95', color: '#2F4A6B', borderRadius: 22, padding: '6px 30px', fontSize: 92, lineHeight: 1.1 }}
+                >
+                  −{countdown}
+                </div>
+                {nextEvent?.type === 'adzan' && (
+                  <div className="font-medium" style={{ fontSize: 24, color: '#C9E2E3' }}>
+                    Iqamah {iqomahDelays[nextEvent.key]} menit setelah adzan
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {timings && (
+          <div className="grid shrink-0" style={{ gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 22, height: 212, alignItems: 'end' }}>
+            {CARD_PRAYER_ORDER.map(({ key, label }) => {
+              const isNext = nextEvent?.type === 'adzan' && nextEvent.key === key;
+              return (
+                <div key={key} className="flex flex-col overflow-hidden" style={{ borderRadius: 26, height: isNext ? 212 : 190 }}>
+                  <div
+                    className="text-center font-semibold uppercase"
+                    style={{ background: isNext ? '#F2CF95' : '#8EC3C4', color: '#2F4A6B', fontSize: 30, letterSpacing: 3, padding: '14px 0' }}
+                  >
+                    {label}
+                  </div>
+                  <div className="flex flex-1 flex-col items-center justify-center" style={{ background: isNext ? '#2F4A6B' : '#FFFFFF', gap: 2 }}>
+                    <span className="font-semibold tabular-nums" style={{ fontSize: isNext ? 76 : 68, color: isNext ? '#FFFFFF' : '#2F4A6B' }}>
+                      {timings[key]}
+                    </span>
+                    {isNext && (
+                      <span className="font-semibold" style={{ fontSize: 18, letterSpacing: 3, color: '#F2CF95' }}>
+                        BERIKUTNYA
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {tickerText && (
+          <div className="flex shrink-0 items-center overflow-hidden" style={{ height: 72, background: '#F2CF95', borderRadius: 36 }}>
+            <div
+              className="relative flex h-full shrink-0 items-center font-semibold text-white"
+              style={{ background: '#2F4A6B', borderRadius: 36, fontSize: 28, letterSpacing: 4, padding: '0 36px', zIndex: 1 }}
+            >
+              INFO
+            </div>
+            <div className="min-w-0 flex-1 overflow-hidden">
+              <div
+                className="flex w-max whitespace-nowrap font-medium"
+                style={{ fontSize: 30, color: '#2F4A6B', animation: `marquee ${marqueeDurationSec}s linear infinite` }}
+              >
+                <span style={{ paddingRight: 80 }}>{tickerText}</span>
+                <span style={{ paddingRight: 80 }}>{tickerText}</span>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -576,58 +659,8 @@ interface TopBarProps {
 }
 
 function TopBar({ layoutStyle, now, mosque, settings, hijri }: TopBarProps) {
-  if (layoutStyle === 'paper') {
-    const masehi = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    return (
-      <div className="relative z-10 px-16" style={{ paddingTop: rem(34) }}>
-        <div className="relative" style={{ height: rem(160) }}>
-          <div
-            className="absolute"
-            style={{ inset: `${rem(14)} ${rem(-14)} ${rem(-14)} ${rem(14)}`, background: '#8EC3C4', borderRadius: rem(80) }}
-          />
-          <div
-            className="absolute flex items-center justify-between"
-            style={{ inset: 0, background: '#2F4A6B', borderRadius: rem(80), padding: `0 ${rem(64)} 0 ${rem(48)}` }}
-          >
-            <div className="flex items-center" style={{ gap: rem(36) }}>
-              <div className="relative shrink-0" style={{ width: rem(112), height: rem(112) }}>
-                <div
-                  className="absolute rounded-full"
-                  style={{
-                    left: rem(-14),
-                    top: rem(-6),
-                    width: rem(104),
-                    height: rem(104),
-                    boxShadow: `${rem(26)} ${rem(12)} 0 0 #F2CF95`,
-                  }}
-                />
-              </div>
-              <div className="flex flex-col" style={{ gap: rem(6) }}>
-                <div className="font-bold text-white" style={{ fontSize: rem(58), letterSpacing: rem(1), lineHeight: 1 }}>
-                  {mosque?.name ? mosque.name.toUpperCase() : ''}
-                </div>
-                {mosque?.address && (
-                  <div className="font-medium" style={{ fontSize: rem(26), color: '#C9E2E3' }}>
-                    {mosque.address}
-                  </div>
-                )}
-              </div>
-            </div>
-            <div className="flex flex-col items-end" style={{ gap: rem(8) }}>
-              <div className="font-semibold text-white" style={{ fontSize: rem(34) }}>
-                {masehi}
-              </div>
-              {hijri && (
-                <div className="font-medium" style={{ fontSize: rem(30), color: '#F2CF95' }}>
-                  {formatHijriDate(hijri)}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  // Tema "paper" render header-nya sendiri di dalam PaperStage (lihat DisplayPage).
+  if (layoutStyle === 'paper') return null;
 
   if (layoutStyle === 'card') {
     const frameStyle = { boxShadow: `0 0 0 2px ${settings.accentColor}55, 0 10px 20px rgba(0,0,0,0.3)` };
@@ -762,56 +795,8 @@ interface BottomBarProps {
 function BottomBar({ layoutStyle, settings, timings, iqomahTimes, nextEvent, countdown }: BottomBarProps) {
   if (!timings || !iqomahTimes) return null;
 
-  if (layoutStyle === 'paper') {
-    return (
-      <div
-        className="relative z-10 grid px-16"
-        style={{
-          gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
-          gap: rem(22),
-          height: rem(212),
-          paddingBottom: rem(34),
-          alignItems: 'end',
-        }}
-      >
-        {CARD_PRAYER_ORDER.map(({ key, label }) => {
-          const isNext = nextEvent?.type === 'adzan' && nextEvent.key === key;
-          return (
-            <div key={key} className="flex flex-col overflow-hidden" style={{ borderRadius: rem(26), height: isNext ? rem(212) : rem(190) }}>
-              <div
-                className="text-center font-semibold uppercase"
-                style={{
-                  background: isNext ? '#F2CF95' : '#8EC3C4',
-                  color: '#2F4A6B',
-                  fontSize: rem(30),
-                  letterSpacing: rem(3),
-                  padding: `${rem(14)} 0`,
-                }}
-              >
-                {label}
-              </div>
-              <div
-                className="flex flex-1 flex-col items-center justify-center"
-                style={{ background: isNext ? '#2F4A6B' : '#FFFFFF', gap: rem(2) }}
-              >
-                <span
-                  className="font-semibold tabular-nums"
-                  style={{ fontSize: isNext ? rem(76) : rem(68), color: isNext ? '#FFFFFF' : '#2F4A6B' }}
-                >
-                  {timings[key]}
-                </span>
-                {isNext && (
-                  <span className="font-semibold" style={{ fontSize: rem(18), letterSpacing: rem(3), color: '#F2CF95' }}>
-                    BERIKUTNYA
-                  </span>
-                )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    );
-  }
+  // Tema "paper" render grid jadwalnya sendiri di dalam PaperStage (lihat DisplayPage).
+  if (layoutStyle === 'paper') return null;
 
   if (layoutStyle === 'card') {
     return (
@@ -1300,12 +1285,11 @@ export default function DisplayPage() {
 
   return (
     <div
-      className={`relative flex h-screen w-screen flex-col overflow-hidden ${isPaper ? `${fredoka.className} text-[#2F4A6B]` : 'text-white'}`}
+      className="relative flex h-screen w-screen flex-col overflow-hidden text-white"
       style={bgStyle}
       onClick={handleDoubleTap}
     >
       {!isPaper && <div className="absolute inset-0 bg-black/40" />}
-      {isPaper && <PaperDecor />}
       <audio ref={audioRef} className="hidden" />
 
       <TopBar layoutStyle={settings.layoutStyle} now={now} mosque={mosque} settings={settings} hijri={hijri} />
@@ -1322,7 +1306,7 @@ export default function DisplayPage() {
         </div>
       )}
 
-      <div className={`relative z-10 flex flex-1 items-center justify-center overflow-hidden ${isPaper ? 'px-16' : 'px-8'}`}>
+      <div className="relative z-10 flex flex-1 items-center justify-center overflow-hidden px-8">
         <div className="absolute left-4 top-4 z-20 flex flex-col items-start gap-3">
           {settings.layoutStyle === 'card' && phbi && phbi.daysUntil >= 0 && (
             <div className="rounded-xl bg-pink-600/90 px-[2.25rem] py-[1.125rem] text-center text-[2.25rem] text-white shadow-lg">
@@ -1337,7 +1321,17 @@ export default function DisplayPage() {
         </div>
 
         {isPaper ? (
-          <PaperMainCards now={now} nextEvent={nextEvent} countdown={countdown} iqomahDelays={iqomahDelays} />
+          <PaperStage
+            mosque={mosque}
+            now={now}
+            hijri={hijri}
+            timings={timings}
+            nextEvent={nextEvent}
+            countdown={countdown}
+            iqomahDelays={iqomahDelays}
+            tickerText={tickerText}
+            marqueeDurationSec={marqueeDurationSec}
+          />
         ) : nextEvent?.type === 'iqomah' ? (
           <IqomahFrame
             prayerLabel={PRAYER_LABELS[nextEvent.key]}
@@ -1420,36 +1414,18 @@ export default function DisplayPage() {
         </div>
       )}
 
-      {tickerItems.length > 0 &&
-        (isPaper ? (
-          <div className="relative z-10 flex items-center overflow-hidden" style={{ height: rem(72), background: '#F2CF95' }}>
-            <div
-              className="flex h-full shrink-0 items-center font-semibold text-white"
-              style={{ background: '#2F4A6B', fontSize: rem(28), letterSpacing: rem(4), padding: `0 ${rem(36)}` }}
-            >
-              INFO
-            </div>
-            <div className="min-w-0 flex-1 overflow-hidden">
-              <div
-                className="flex w-max whitespace-nowrap font-medium"
-                style={{ fontSize: rem(30), color: '#2F4A6B', animation: `marquee ${marqueeDurationSec}s linear infinite` }}
-              >
-                <span className="pr-20">{tickerText}</span>
-                <span className="pr-20">{tickerText}</span>
-              </div>
-            </div>
+      {/* Tema "paper" render running text-nya sendiri di dalam PaperStage. */}
+      {tickerItems.length > 0 && !isPaper && (
+        <div className="relative z-10 overflow-hidden border-t border-white/10 bg-black/50 py-6">
+          <div
+            className="flex w-max whitespace-nowrap text-4xl font-medium"
+            style={{ animation: `marquee ${marqueeDurationSec}s linear infinite` }}
+          >
+            <span className="pr-24">{tickerText}</span>
+            <span className="pr-24">{tickerText}</span>
           </div>
-        ) : (
-          <div className="relative z-10 overflow-hidden border-t border-white/10 bg-black/50 py-6">
-            <div
-              className="flex w-max whitespace-nowrap text-4xl font-medium"
-              style={{ animation: `marquee ${marqueeDurationSec}s linear infinite` }}
-            >
-              <span className="pr-24">{tickerText}</span>
-              <span className="pr-24">{tickerText}</span>
-            </div>
-          </div>
-        ))}
+        </div>
+      )}
 
       {overlayHadits && (
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/90 p-16 text-center">
