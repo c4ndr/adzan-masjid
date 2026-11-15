@@ -22,10 +22,46 @@ service cloud.firestore {
 
     match /settings/{docId} {
       allow read: if true;
-      allow write: if isAdmin();
+      // Admin bebas ubah semua field. Pengurus cuma boleh ubah field terkait Background di settings/display
+      // (dipakai oleh halaman /admin/background) — field lain (tema, suara, QRIS, dll) tetap terkunci admin.
+      allow write: if isAdmin()
+        || (isStaff()
+            && docId == 'display'
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['backgroundType', 'backgroundColor', 'backgroundImages', 'backgroundSlideshowIntervalSec', 'themeId']));
     }
 
     match /announcements/{docId} {
+      allow read: if true;
+      allow create, update, delete: if isStaff();
+    }
+
+    match /hadits/{docId} {
+      allow read: if true;
+      allow create, update, delete: if isStaff();
+    }
+
+    match /kas/{docId} {
+      allow read: if true;
+      allow create, update, delete: if isStaff();
+    }
+
+    match /petugasJumat/{docId} {
+      allow read: if true;
+      allow create, update, delete: if isStaff();
+    }
+
+    match /slides/{docId} {
+      allow read: if true;
+      allow create, update, delete: if isStaff();
+    }
+
+    match /pengurusMasjid/{docId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /jadwalKajian/{docId} {
       allow read: if true;
       allow create, update, delete: if isStaff();
     }

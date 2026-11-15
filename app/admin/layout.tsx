@@ -5,13 +5,20 @@ import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth-context';
 import { Button } from '@/components/ui/button';
-import { Megaphone, Image as ImageIcon, MapPin, Users, LayoutDashboard, LogOut } from 'lucide-react';
+import { Megaphone, Image as ImageIcon, MapPin, Users, LayoutDashboard, LogOut, BookOpen, Wallet, UserCheck, Images, Landmark, CalendarClock, Paintbrush } from 'lucide-react';
 
 const NAV = [
   { href: '/admin', label: 'Ringkasan', icon: LayoutDashboard, roles: ['admin', 'pengurus'] },
   { href: '/admin/pengumuman', label: 'Pengumuman', icon: Megaphone, roles: ['admin', 'pengurus'] },
+  { href: '/admin/hadits', label: 'Hadits', icon: BookOpen, roles: ['admin', 'pengurus'] },
+  { href: '/admin/kas', label: 'Kas Masjid', icon: Wallet, roles: ['admin', 'pengurus'] },
+  { href: '/admin/jumat', label: 'Petugas Jumat', icon: UserCheck, roles: ['admin', 'pengurus'] },
+  { href: '/admin/kajian', label: 'Jadwal Kajian', icon: CalendarClock, roles: ['admin', 'pengurus'] },
+  { href: '/admin/slide', label: 'Slide', icon: Images, roles: ['admin', 'pengurus'] },
+  { href: '/admin/background', label: 'Background', icon: Paintbrush, roles: ['admin', 'pengurus'] },
   { href: '/admin/tampilan', label: 'Tampilan', icon: ImageIcon, roles: ['admin'] },
   { href: '/admin/masjid', label: 'Data Masjid', icon: MapPin, roles: ['admin'] },
+  { href: '/admin/kepengurusan', label: 'Kepengurusan', icon: Landmark, roles: ['admin'] },
   { href: '/admin/pengguna', label: 'Pengguna', icon: Users, roles: ['admin'] },
 ];
 

@@ -25,12 +25,40 @@ export interface MosqueConfig {
   iqomahDelays: IqomahDelays;
 }
 
+export type DisplayLayout = 'classic' | 'bigclock' | 'board' | 'card' | 'card2';
+
+export type PrayerName = 'Fajr' | 'Dhuhr' | 'Asr' | 'Maghrib' | 'Isha';
+
+export type AdzanSoundMode = 'auto' | 'off' | 'custom';
+
+export interface AdzanSoundSetting {
+  mode: AdzanSoundMode;
+  url: string;
+}
+
 export interface DisplaySettings {
   backgroundType: 'color' | 'image';
   backgroundColor: string;
-  backgroundImageUrl: string;
+  backgroundImages: string[];
+  backgroundSlideshowIntervalSec: number;
   clockStyle: 'digital' | 'analog';
   accentColor: string;
+  themeId: string;
+  layoutStyle: DisplayLayout;
+  adzanDefaultSoundUrl: string;
+  adzanSoundByPrayer: Record<PrayerName, AdzanSoundSetting>;
+  qrisEnabled: boolean;
+  qrisImageUrl: string;
+  qrisLabel: string;
+  silentNoticeDurationSec: number;
+  silentNoticeTitle: string;
+  silentNoticeMessage: string;
+  kepengurusanEnabled: boolean;
+  kepengurusanDisplayMode: 'slideshow' | 'fixed';
+  kajianEnabled: boolean;
+  kajianDisplayMode: 'slideshow' | 'fixed';
+  fontScale: number;
+  prayerTimesScale: number;
 }
 
 export interface Announcement {
@@ -40,6 +68,77 @@ export interface Announcement {
   startAt: number | null;
   endAt: number | null;
   order: number;
+  createdBy: string;
+  createdAt: number;
+}
+
+export interface Hadits {
+  id: string;
+  text: string;
+  source: string;
+  prayer: PrayerName;
+  active: boolean;
+  order: number;
+  createdBy: string;
+  createdAt: number;
+}
+
+export type KasEntryType = 'in' | 'out';
+
+export interface KasEntry {
+  id: string;
+  type: KasEntryType;
+  amount: number;
+  description: string;
+  date: number;
+  createdBy: string;
+  createdAt: number;
+}
+
+export type SlideMediaType = 'image' | 'video';
+
+export interface Slide {
+  id: string;
+  mediaUrl: string;
+  mediaType: SlideMediaType;
+  label: string;
+  active: boolean;
+  order: number;
+  createdBy: string;
+  createdAt: number;
+}
+
+export interface PengurusMasjid {
+  id: string;
+  name: string;
+  role: string;
+  order: number;
+  createdBy: string;
+  createdAt: number;
+}
+
+export interface PetugasJumat {
+  id: string;
+  date: number;
+  khotib: string;
+  muroqi: string;
+  muadzin: string;
+  createdBy: string;
+  createdAt: number;
+}
+
+export type DayOfWeek = 'Ahad' | 'Senin' | 'Selasa' | 'Rabu' | 'Kamis' | "Jum'at" | 'Sabtu';
+
+export const DAYS_OF_WEEK: DayOfWeek[] = ['Ahad', 'Senin', 'Selasa', 'Rabu', 'Kamis', "Jum'at", 'Sabtu'];
+
+export interface JadwalKajian {
+  id: string;
+  name: string;
+  teacher: string;
+  day: DayOfWeek;
+  time: string;
+  place: string;
+  active: boolean;
   createdBy: string;
   createdAt: number;
 }

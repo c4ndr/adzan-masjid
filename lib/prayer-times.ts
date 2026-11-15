@@ -1,4 +1,5 @@
 export interface PrayerTimes {
+  Imsak: string;
   Fajr: string;
   Sunrise: string;
   Dhuhr: string;
@@ -8,7 +9,7 @@ export interface PrayerTimes {
   Isha: string;
 }
 
-export const PRAYER_LABELS: Record<keyof Omit<PrayerTimes, 'Sunrise' | 'Sunset'>, string> = {
+export const PRAYER_LABELS: Record<keyof Omit<PrayerTimes, 'Sunrise' | 'Sunset' | 'Imsak'>, string> = {
   Fajr: 'Subuh',
   Dhuhr: 'Dzuhur',
   Asr: 'Ashar',
@@ -24,12 +25,37 @@ export const DEFAULT_IQOMAH_DELAYS = {
   Isha: 10,
 };
 
+export interface HijriDate {
+  day: number;
+  month: number;
+  year: number;
+}
+
+export const HIJRI_MONTHS_ID = [
+  'Muharram',
+  'Safar',
+  'Rabiul Awal',
+  'Rabiul Akhir',
+  'Jumadil Awal',
+  'Jumadil Akhir',
+  'Rajab',
+  "Sya'ban",
+  'Ramadhan',
+  'Syawal',
+  'Dzulkaidah',
+  'Dzulhijjah',
+];
+
+export function formatHijriDate(h: HijriDate): string {
+  return `${h.day} ${HIJRI_MONTHS_ID[h.month - 1]} ${h.year} H`;
+}
+
 export async function fetchPrayerTimes(
   latitude: number,
   longitude: number,
   calcMethod: number,
   date = new Date()
-): Promise<PrayerTimes> {
+): Promise<{ timings: PrayerTimes; hijri: HijriDate }> {
   const day = String(date.getDate()).padStart(2, '0');
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const year = date.getFullYear();
@@ -38,7 +64,11 @@ export async function fetchPrayerTimes(
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Aladhan API error: ${res.status}`);
   const json = await res.json();
-  return json.data.timings as PrayerTimes;
+  const hijri = json.data.date.hijri;
+  return {
+    timings: json.data.timings as PrayerTimes,
+    hijri: { day: parseInt(hijri.day, 10), month: hijri.month.number, year: parseInt(hijri.year, 10) },
+  };
 }
 
 export function timeStringToDate(hhmm: string, base = new Date()): Date {
@@ -46,4 +76,9 @@ export function timeStringToDate(hhmm: string, base = new Date()): Date {
   const d = new Date(base);
   d.setHours(h, m, 0, 0);
   return d;
+}
+
+export function hasJustPassed(now: Date, target: Date, graceSeconds = 2): boolean {
+  const diff = now.getTime() - target.getTime();
+  return diff >= 0 && diff < graceSeconds * 1000;
 }
