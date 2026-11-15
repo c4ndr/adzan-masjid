@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { readdir, mkdir, writeFile } from 'fs/promises';
+import { readdir, mkdir, writeFile, stat } from 'fs/promises';
 import path from 'path';
 import { requireSignedIn } from '@/lib/api-auth';
 
@@ -20,11 +20,19 @@ export async function GET(req: NextRequest) {
   await mkdir(UPLOADS_DIR, { recursive: true });
   const typeFilter = req.nextUrl.searchParams.get('type');
   const names = await readdir(UPLOADS_DIR);
-  const files = names
-    .map((name) => ({ name, url: `/api/files/${name}`, type: fileType(path.extname(name).toLowerCase()) }))
-    .filter((f) => !typeFilter || f.type === typeFilter)
-    .sort((a, b) => b.name.localeCompare(a.name));
-  return NextResponse.json({ files });
+  const files = await Promise.all(
+    names.map(async (name) => {
+      const s = await stat(path.join(UPLOADS_DIR, name)).catch(() => null);
+      return {
+        name,
+        url: `/api/files/${name}`,
+        type: fileType(path.extname(name).toLowerCase()),
+        size: s?.size ?? 0,
+      };
+    })
+  );
+  const filtered = files.filter((f) => !typeFilter || f.type === typeFilter).sort((a, b) => b.name.localeCompare(a.name));
+  return NextResponse.json({ files: filtered });
 }
 
 export async function POST(req: NextRequest) {
