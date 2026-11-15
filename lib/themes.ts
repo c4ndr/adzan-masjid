@@ -20,4 +20,5 @@ export const LAYOUT_LABELS: Record<DisplayLayout, string> = {
   board: 'Papan Jadwal',
   card: 'Kartu',
   card2: 'Kartu Megah',
+  paper: 'Kertas Pastel',
 };

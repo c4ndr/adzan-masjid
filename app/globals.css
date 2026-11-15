@@ -137,3 +137,18 @@
     transform: translateX(-50%);
   }
 }
+
+/* Tema display "Kertas Pastel" (paper) */
+.lantern {
+  transform-origin: top center;
+  animation: jm-sway 4s ease-in-out infinite;
+}
+@keyframes jm-sway {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(3deg);
+  }
+}

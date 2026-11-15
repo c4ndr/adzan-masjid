@@ -25,7 +25,7 @@ export interface MosqueConfig {
   iqomahDelays: IqomahDelays;
 }
 
-export type DisplayLayout = 'classic' | 'bigclock' | 'board' | 'card' | 'card2';
+export type DisplayLayout = 'classic' | 'bigclock' | 'board' | 'card' | 'card2' | 'paper';
 
 export type PrayerName = 'Fajr' | 'Dhuhr' | 'Asr' | 'Maghrib' | 'Isha';
 
