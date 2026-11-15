@@ -48,6 +48,7 @@ const CONTENT_TYPES: Record<string, string> = {
   '.webm': 'video/webm',
   '.mov': 'video/quicktime',
   '.mkv': 'video/x-matroska',
+  '.apk': 'application/vnd.android.package-archive',
 };
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
@@ -60,6 +61,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ path
 
   const ext = path.extname(resolved).toLowerCase();
   const contentType = CONTENT_TYPES[ext] ?? 'application/octet-stream';
+  // Dorong browser TV buat download (bukan coba render inline) untuk file non-media seperti APK —
+  // beberapa browser TV yang terbatas bisa nolak/bilang "file tidak didukung" tanpa header ini.
+  const downloadHeaders: Record<string, string> =
+    ext === '.apk' ? { 'Content-Disposition': `attachment; filename="${path.basename(resolved)}"` } : {};
 
   // Video tidak boleh di-cache CDN: kalau CDN simpan versi penuh (200), permintaan Range berikutnya
   // (dibutuhkan browser buat streaming/seek) akan diabaikan dan selalu dikirim utuh — bikin macet/buffer lama.
@@ -88,6 +93,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ path
         'Content-Length': String(end - start + 1),
         'Content-Type': contentType,
         'Cache-Control': cacheControl,
+        ...downloadHeaders,
       },
     });
   }
@@ -100,6 +106,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ path
         'Accept-Ranges': 'bytes',
         'Content-Length': String(stats.size),
         'Cache-Control': cacheControl,
+        ...downloadHeaders,
       },
     });
   } catch {
