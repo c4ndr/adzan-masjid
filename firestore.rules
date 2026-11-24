@@ -28,7 +28,7 @@ service cloud.firestore {
         || (isStaff()
             && docId == 'display'
             && request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['backgroundType', 'backgroundColor', 'backgroundImages', 'backgroundSlideshowIntervalSec', 'themeId']));
+                 .hasOnly(['backgroundType', 'backgroundColor', 'backgroundImages', 'backgroundSlideshowIntervalSec', 'themeId', 'clockStyle', 'accentColor']));
     }
 
     match /announcements/{docId} {

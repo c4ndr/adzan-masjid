@@ -77,6 +77,8 @@ export default function BackgroundPage() {
           backgroundImages: form.backgroundImages.filter((url) => url.trim()),
           backgroundSlideshowIntervalSec: form.backgroundSlideshowIntervalSec,
           themeId: form.themeId,
+          clockStyle: form.clockStyle,
+          accentColor: form.accentColor,
         },
         { merge: true }
       );
@@ -104,7 +106,7 @@ export default function BackgroundPage() {
     <div className="max-w-lg space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Background</h1>
-        <p className="text-muted-foreground">Atur background yang tampil di TV masjid.</p>
+        <p className="text-muted-foreground">Atur background, gaya jam, dan warna aksen yang tampil di TV masjid.</p>
       </div>
 
       <Card>
@@ -184,6 +186,32 @@ export default function BackgroundPage() {
               )}
             </div>
           )}
+
+          <div className="space-y-2">
+            <Label>Gaya Jam</Label>
+            <Select
+              value={form.clockStyle}
+              onValueChange={(v) => setForm({ ...form, clockStyle: v as 'digital' | 'analog' })}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="digital">Digital</SelectItem>
+                <SelectItem value="analog">Analog</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-2">
+            <Label>Warna Aksen</Label>
+            <Input
+              type="color"
+              value={form.accentColor}
+              onChange={(e) => setForm({ ...form, accentColor: e.target.value, themeId: CUSTOM_THEME_ID })}
+              className="h-10 w-20 p-1"
+            />
+          </div>
         </CardContent>
       </Card>
 
