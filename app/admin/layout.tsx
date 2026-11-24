@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth-context';
 import { Button } from '@/components/ui/button';
-import { Megaphone, Image as ImageIcon, MapPin, Users, LayoutDashboard, LogOut, BookOpen, Wallet, UserCheck, Images, Landmark, CalendarClock, Paintbrush, Folder, Smartphone } from 'lucide-react';
+import { Megaphone, Image as ImageIcon, MapPin, Users, LayoutDashboard, LogOut, BookOpen, Wallet, UserCheck, Images, Landmark, CalendarClock, Paintbrush, Folder, Smartphone, Volume2 } from 'lucide-react';
 
 const NAV = [
   { href: '/admin', label: 'Ringkasan', icon: LayoutDashboard, roles: ['admin', 'pengurus'] },
@@ -19,6 +19,7 @@ const NAV = [
   { href: '/admin/files', label: 'File', icon: Folder, roles: ['admin'] },
   { href: '/admin/apk', label: 'Download APK', icon: Smartphone, roles: ['admin'] },
   { href: '/admin/tampilan', label: 'Tampilan', icon: ImageIcon, roles: ['admin'] },
+  { href: '/admin/suara', label: 'Suara', icon: Volume2, roles: ['admin'] },
   { href: '/admin/masjid', label: 'Data Masjid', icon: MapPin, roles: ['admin'] },
   { href: '/admin/kepengurusan', label: 'Kepengurusan', icon: Landmark, roles: ['admin'] },
   { href: '/admin/pengguna', label: 'Pengguna', icon: Users, roles: ['admin'] },
