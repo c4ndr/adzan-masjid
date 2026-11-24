@@ -16,6 +16,32 @@ function fileType(ext: string): 'image' | 'audio' | 'video' | 'other' {
   return 'other';
 }
 
+// Karakter di luar daftar ini (termasuk "/" dan "..") diganti "_" supaya nama file tidak bisa
+// keluar dari UPLOADS_DIR dan tetap aman dipakai di URL/filesystem, tapi tetap terbaca manusia.
+function sanitizeFileName(originalName: string): string {
+  const base = path.basename(originalName).normalize('NFC');
+  const cleaned = base.replace(/[^a-zA-Z0-9 ._-]/g, '_').replace(/^\.+/, '').trim();
+  return cleaned || 'file';
+}
+
+async function uniqueFileName(dir: string, desiredName: string): Promise<string> {
+  const ext = path.extname(desiredName);
+  const stem = desiredName.slice(0, desiredName.length - ext.length);
+  let candidate = desiredName;
+  let n = 1;
+  // Nama asli dipertahankan kalau belum dipakai; kalau sudah ada (upload lain dengan nama sama),
+  // tambahkan "-2", "-3", dst — supaya tidak menimpa file orang lain secara diam-diam.
+  while (
+    await stat(path.join(dir, candidate))
+      .then(() => true)
+      .catch(() => false)
+  ) {
+    n += 1;
+    candidate = `${stem}-${n}${ext}`;
+  }
+  return candidate;
+}
+
 export async function GET(req: NextRequest) {
   await mkdir(UPLOADS_DIR, { recursive: true });
   const typeFilter = req.nextUrl.searchParams.get('type');
@@ -25,13 +51,17 @@ export async function GET(req: NextRequest) {
       const s = await stat(path.join(UPLOADS_DIR, name)).catch(() => null);
       return {
         name,
-        url: `/api/files/${name}`,
+        url: `/api/files/${encodeURIComponent(name)}`,
         type: fileType(path.extname(name).toLowerCase()),
         size: s?.size ?? 0,
+        mtimeMs: s?.mtimeMs ?? 0,
       };
     })
   );
-  const filtered = files.filter((f) => !typeFilter || f.type === typeFilter).sort((a, b) => b.name.localeCompare(a.name));
+  const filtered = files
+    .filter((f) => !typeFilter || f.type === typeFilter)
+    .sort((a, b) => b.mtimeMs - a.mtimeMs)
+    .map(({ mtimeMs, ...f }) => f);
   return NextResponse.json({ files: filtered });
 }
 
@@ -46,11 +76,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'File tidak ditemukan' }, { status: 400 });
   }
 
-  const ext = path.extname(file.name).toLowerCase();
-  const safeName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`;
   await mkdir(UPLOADS_DIR, { recursive: true });
+  const safeName = await uniqueFileName(UPLOADS_DIR, sanitizeFileName(file.name));
   const buffer = Buffer.from(await file.arrayBuffer());
   await writeFile(path.join(UPLOADS_DIR, safeName), buffer);
 
-  return NextResponse.json({ name: safeName, url: `/api/files/${safeName}` });
+  return NextResponse.json({ name: safeName, url: `/api/files/${encodeURIComponent(safeName)}` });
 }
