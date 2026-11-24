@@ -1482,24 +1482,18 @@ export default function DisplayPage() {
             stageItemsCount={stageItems.length}
             onAdvance={() => stageAdvanceRef.current()}
           />
-        ) : nextEvent?.type === 'iqomah' ? (
-          <IqomahFrame
-            prayerLabel={PRAYER_LABELS[nextEvent.key]}
-            countdown={countdown}
-            accentColor={settings.accentColor}
-            hadits={hadits.find((h) => h.prayer === nextEvent.key) ?? null}
-          />
         ) : (
           !activeStage &&
           timings &&
-          nextEvent && (
+          nextEvent &&
+          nextEvent.type !== 'iqomah' && (
             <p className="text-[4.5rem] font-semibold" style={{ color: settings.accentColor }}>
               Adzan {PRAYER_LABELS[nextEvent.key]} dalam {countdown}
             </p>
           )
         )}
 
-        {(isPaper || nextEvent?.type !== 'iqomah') && (!isThemed || activeStage?.kind !== 'slide') && (
+        {(!isThemed || activeStage?.kind !== 'slide') && (
           <ActiveStageOverlay
             activeStage={activeStage}
             stageItemsCount={stageItems.length}
@@ -1508,6 +1502,19 @@ export default function DisplayPage() {
             accentColor={settings.accentColor}
             onAdvance={() => stageAdvanceRef.current()}
           />
+        )}
+
+        {/* Tetap di atas overlay (bukan menggantinya) supaya <video> tidak pernah unmount — unmount/remount
+            video saat iqomah pernah bikin video macet di WebView sampai halaman direfresh manual. */}
+        {!isPaper && !isThemed && nextEvent?.type === 'iqomah' && (
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/90">
+            <IqomahFrame
+              prayerLabel={PRAYER_LABELS[nextEvent.key]}
+              countdown={countdown}
+              accentColor={settings.accentColor}
+              hadits={hadits.find((h) => h.prayer === nextEvent.key) ?? null}
+            />
+          </div>
         )}
 
         <div className="absolute right-4 top-4 z-20 flex flex-col items-end gap-3">
