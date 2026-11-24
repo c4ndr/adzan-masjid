@@ -324,7 +324,6 @@ function MediaBox({
         onAdvance={onAdvance}
         fallbackLogoUrl={fallbackLogoUrl}
         mosqueName={mosqueName}
-        imageFit="cover"
       />
 
       {slide?.label && (

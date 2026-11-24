@@ -11,7 +11,6 @@ interface MediaSlideProps {
   onAdvance: () => void;
   fallbackLogoUrl: string | null;
   mosqueName: string;
-  imageFit?: 'cover' | 'contain';
 }
 
 // Dipakai di panel media layout biasa (ActiveStageOverlay) & kotak media tema "Tema Lengkap" (MediaBox) —
@@ -24,7 +23,6 @@ export function MediaSlide({
   onAdvance,
   fallbackLogoUrl,
   mosqueName,
-  imageFit = 'cover',
 }: MediaSlideProps) {
   const [erroredId, setErroredId] = useState<string | null>(null);
   const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -94,7 +92,7 @@ export function MediaSlide({
           <img
             src={slide.mediaUrl}
             alt={slide.label || 'Slide'}
-            className={`absolute inset-0 h-full w-full ${imageFit === 'contain' ? 'object-contain' : 'object-cover'}`}
+            className="absolute inset-0 h-full w-full object-cover"
             onError={handleError}
           />
         ))}

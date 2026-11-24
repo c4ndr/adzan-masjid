@@ -5,7 +5,7 @@ import { requireSignedIn } from '@/lib/api-auth';
 
 const UPLOADS_DIR = '/home/candra/adzan-masjid-uploads';
 
-const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif']);
+const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.jfif', '.png', '.webp', '.gif', '.avif', '.bmp', '.svg', '.heic', '.heif']);
 const AUDIO_EXT = new Set(['.mp3', '.wav', '.m4a', '.ogg']);
 const VIDEO_EXT = new Set(['.mp4', '.webm', '.mov', '.mkv']);
 

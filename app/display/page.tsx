@@ -625,7 +625,6 @@ function ActiveStageOverlay({
           onAdvance={onAdvance}
           fallbackLogoUrl={fallbackLogoUrl}
           mosqueName={mosqueName}
-          imageFit="contain"
         />
       </div>
     );
