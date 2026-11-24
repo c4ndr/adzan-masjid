@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { FilePicker } from '@/components/file-picker';
 import { toast } from 'sonner';
 
 const EMPTY: MosqueConfig = {
@@ -20,6 +21,7 @@ const EMPTY: MosqueConfig = {
   longitude: 0,
   calcMethod: DEFAULT_CALC_METHOD,
   iqomahDelays: DEFAULT_IQOMAH_DELAYS,
+  logoUrl: '',
 };
 
 const IQOMAH_ORDER: (keyof typeof PRAYER_LABELS)[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
@@ -77,6 +79,30 @@ export default function MasjidPage() {
           <CardDescription>Koordinat wajib diisi akurat untuk hasil waktu sholat yang benar.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          <div className="space-y-2">
+            <Label>Logo/Foto Masjid</Label>
+            <p className="text-xs text-muted-foreground">
+              Dipakai di layar pembuka saat TV baru dinyalakan, dan sebagai gambar cadangan kalau slide gagal
+              dimuat.
+            </p>
+            {form.logoUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={form.logoUrl} alt="Logo masjid" className="h-24 w-24 rounded-md border object-contain p-1" />
+            )}
+            <div className="flex flex-wrap gap-2">
+              <FilePicker
+                accept="image/*"
+                fileType="image"
+                label="Pilih logo"
+                onSelect={(url) => setForm({ ...form, logoUrl: url })}
+              />
+              {form.logoUrl && (
+                <Button type="button" variant="ghost" size="sm" onClick={() => setForm({ ...form, logoUrl: '' })}>
+                  Hapus logo
+                </Button>
+              )}
+            </div>
+          </div>
           <div className="space-y-2">
             <Label>Nama Masjid</Label>
             <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />

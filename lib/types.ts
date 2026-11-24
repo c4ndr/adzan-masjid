@@ -23,6 +23,8 @@ export interface MosqueConfig {
   longitude: number;
   calcMethod: number; // Aladhan calculation method id
   iqomahDelays: IqomahDelays;
+  /** Logo/foto masjid — dipakai di layar pembuka & sebagai gambar cadangan kalau media gagal dimuat. */
+  logoUrl: string;
 }
 
 export type DisplayLayout = 'classic' | 'bigclock' | 'board' | 'card' | 'card2' | 'paper' | 'themed';
@@ -74,11 +76,24 @@ export interface Announcement {
   createdAt: number;
 }
 
+export type ContentCategory = 'hadits' | 'doa' | 'niat' | 'pengumuman';
+
+export const CONTENT_CATEGORY_ORDER: ContentCategory[] = ['hadits', 'doa', 'niat', 'pengumuman'];
+
+export const CONTENT_CATEGORY_LABELS: Record<ContentCategory, string> = {
+  hadits: 'Hadits',
+  doa: 'Doa',
+  niat: 'Niat',
+  pengumuman: 'Pengumuman',
+};
+
 export interface Hadits {
   id: string;
   text: string;
   source: string;
   prayer: PrayerName;
+  /** Kategori konten teks berjalan — menentukan label otomatis di kartu (Hadits/Doa/Niat/Pengumuman). */
+  category: ContentCategory;
   active: boolean;
   order: number;
   createdBy: string;
