@@ -1,0 +1,140 @@
+// Skema Tahap 1 (Fondasi) PRD ZasaQu Masjid — cuma tabel yang dibutuhkan tahap ini.
+// Tabel lain (funds, transactions, programs, assets, dst) ditambah di migrasi tahap-tahap berikutnya.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+  // Shadow database (dibutuhkan "prisma migrate dev" tiap bikin migrasi baru) SENGAJA tidak
+  // didaftarkan permanen di sini — kalau didaftarkan, "prisma db push" buat reset database
+  // test ikut memvalidasinya dan bentrok (shadow == database test itu sendiri). Kalau nanti
+  // butuh bikin migrasi baru lagi: set SHADOW_DATABASE_URL di .env ke adzan_masjid_test,
+  // tambahkan baris `shadowDatabaseUrl = env("SHADOW_DATABASE_URL")` di sini, jalankan
+  // `prisma migrate dev`, lalu hapus lagi baris itu.
+}
+
+enum MemberRole {
+  chair // Ketua
+  treasurer // Bendahara
+  secretary // Sekretaris
+  tv_operator // Operator TV
+  viewer // Pengurus (lihat saja)
+}
+
+enum MosqueStatus {
+  active
+  suspended
+}
+
+model Mosque {
+  id                 BigInt    @id @default(autoincrement())
+  name               String
+  address            String    @db.Text
+  logoPath           String?   @map("logo_path")
+  timezone           String    @default("Asia/Jakarta")
+  approvalThreshold  BigInt    @default(1000000) @map("approval_threshold")
+  qrisImagePath      String?   @map("qris_image_path")
+  status             MosqueStatus @default(active)
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  members   Member[]
+  auditLogs AuditLog[]
+
+  @@map("mosques")
+}
+
+model User {
+  id             BigInt    @id @default(autoincrement())
+  name           String
+  email          String    @unique
+  phone          String?
+  passwordHash   String    @map("password_hash")
+  isSuperAdmin   Boolean   @default(false) @map("is_super_admin")
+  mustResetPassword Boolean @default(true) @map("must_reset_password")
+  lastLoginAt    DateTime? @map("last_login_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  members       Member[]
+  sessions      Session[]
+  passwordResets PasswordReset[]
+  auditLogs     AuditLog[]
+
+  @@map("users")
+}
+
+model Member {
+  id        BigInt     @id @default(autoincrement())
+  mosqueId  BigInt     @map("mosque_id")
+  userId    BigInt     @map("user_id")
+  role      MemberRole
+  isActive  Boolean    @default(true) @map("is_active")
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+
+  mosque Mosque @relation(fields: [mosqueId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@unique([mosqueId, userId])
+  @@map("members")
+}
+
+// Bukan bagian dari daftar tabel PRD bagian 5 — tapi dibutuhkan supaya sesi login bisa
+// dicabut sewaktu-waktu (aturan keamanan 8.3 "logout mencabut sesi/token"), yang tidak
+// mungkin dilakukan kalau cuma pakai JWT stateless biasa.
+model Session {
+  id         BigInt   @id @default(autoincrement())
+  userId     BigInt   @map("user_id")
+  tokenHash  String   @unique @map("token_hash")
+  ipAddress  String?  @map("ip_address")
+  userAgent  String?  @map("user_agent") @db.Text
+  lastActiveAt DateTime @default(now()) @map("last_active_at")
+  expiresAt  DateTime @map("expires_at")
+  revokedAt  DateTime? @map("revoked_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("sessions")
+}
+
+// Juga bukan di PRD bagian 5 — implementasi aturan 8.4 (reset password via tautan sekali
+// pakai, kedaluwarsa 60 menit). Belum ada layanan email di project ini, jadi untuk sekarang
+// tautannya ditampilkan di panel admin (Ketua relay manual ke pengurus), bukan dikirim email.
+model PasswordReset {
+  id         BigInt   @id @default(autoincrement())
+  userId     BigInt   @map("user_id")
+  tokenHash  String   @unique @map("token_hash")
+  expiresAt  DateTime @map("expires_at")
+  usedAt     DateTime? @map("used_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("password_resets")
+}
+
+model AuditLog {
+  id         BigInt   @id @default(autoincrement())
+  mosqueId   BigInt?  @map("mosque_id")
+  userId     BigInt?  @map("user_id")
+  action     String
+  entityType String?  @map("entity_type")
+  entityId   String?  @map("entity_id")
+  before     Json?
+  after      Json?
+  ipAddress  String?  @map("ip_address")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  mosque Mosque? @relation(fields: [mosqueId], references: [id])
+  user   User?   @relation(fields: [userId], references: [id])
+
+  @@index([mosqueId])
+  @@index([userId])
+  @@index([action, createdAt])
+  @@map("audit_logs")
+}

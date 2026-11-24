@@ -32,6 +32,10 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
+
+# skrip sekali-pakai yang berisi password asli — jangan ikut ter-commit (lihat laporan Tahap 1)
+/scripts/setup-db.sql
 
 # vercel
 .vercel
