@@ -5,6 +5,10 @@ import { prisma } from '@/lib/db';
 // ANTAR test case di file yang sama.
 export async function resetDb() {
   await prisma.auditLog.deleteMany();
+  await prisma.transactionAttachment.deleteMany();
+  await prisma.transaction.deleteMany();
+  await prisma.category.deleteMany();
+  await prisma.fund.deleteMany();
   await prisma.passwordReset.deleteMany();
   await prisma.session.deleteMany();
   await prisma.member.deleteMany();

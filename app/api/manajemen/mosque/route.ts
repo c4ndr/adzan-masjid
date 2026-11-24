@@ -34,7 +34,10 @@ export async function GET(req: NextRequest) {
   const mosqueId = BigInt(req.nextUrl.searchParams.get('mosqueId') || '0');
   if (!mosqueId) return NextResponse.json({ error: 'mosqueId wajib diisi' }, { status: 400 });
 
-  const guard = await requireAction(user, mosqueId, 'mosqueSettings');
+  // Baca profil masjid (termasuk batas persetujuan) dibolehkan semua peran yang bisa lihat
+  // laporan — Bendahara/Sekretaris perlu tahu batasnya waktu catat pengeluaran. Yang
+  // dibatasi cuma Ketua-only adalah MENGUBAHNYA (lihat PATCH di bawah).
+  const guard = await requireAction(user, mosqueId, 'viewDashboardReports');
   if ('error' in guard) return guard.error;
 
   const mosque = await prisma.mosque.findUnique({ where: { id: mosqueId } });

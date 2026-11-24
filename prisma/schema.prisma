@@ -1,5 +1,5 @@
-// Skema Tahap 1 (Fondasi) PRD ZasaQu Masjid — cuma tabel yang dibutuhkan tahap ini.
-// Tabel lain (funds, transactions, programs, assets, dst) ditambah di migrasi tahap-tahap berikutnya.
+// Skema Tahap 1 (Fondasi) + Tahap 2 (Keuangan) PRD ZasaQu Masjid.
+// Tabel lain (programs, assets, duty_schedules, dst) ditambah di migrasi tahap berikutnya.
 
 generator client {
   provider = "prisma-client-js"
@@ -43,6 +43,10 @@ model Mosque {
 
   members   Member[]
   auditLogs AuditLog[]
+  funds     Fund[]
+  categories Category[]
+  transactions Transaction[]
+  transactionAttachments TransactionAttachment[]
 
   @@map("mosques")
 }
@@ -63,6 +67,9 @@ model User {
   sessions      Session[]
   passwordResets PasswordReset[]
   auditLogs     AuditLog[]
+  createdTransactions  Transaction[] @relation("TransactionCreatedBy")
+  approvedTransactions Transaction[] @relation("TransactionApprovedBy")
+  uploadedAttachments  TransactionAttachment[]
 
   @@map("users")
 }
@@ -137,4 +144,116 @@ model AuditLog {
   @@index([userId])
   @@index([action, createdAt])
   @@map("audit_logs")
+}
+
+enum FundType {
+  operational
+  restricted
+}
+
+enum TxDirection {
+  in
+  out
+}
+
+enum TxStatus {
+  pending
+  approved
+  rejected
+}
+
+model Fund {
+  id          BigInt   @id @default(autoincrement())
+  mosqueId    BigInt   @map("mosque_id")
+  name        String
+  type        FundType
+  description String?  @db.Text
+  isActive    Boolean  @default(true) @map("is_active")
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  mosque       Mosque        @relation(fields: [mosqueId], references: [id])
+  transactions Transaction[]
+
+  @@index([mosqueId])
+  @@map("funds")
+}
+
+model Category {
+  id        BigInt      @id @default(autoincrement())
+  mosqueId  BigInt      @map("mosque_id")
+  direction TxDirection
+  name      String
+  isActive  Boolean     @default(true) @map("is_active")
+  isSystem  Boolean     @default(false) @map("is_system")
+  createdAt DateTime    @default(now()) @map("created_at")
+  updatedAt DateTime    @updatedAt @map("updated_at")
+
+  mosque       Mosque        @relation(fields: [mosqueId], references: [id])
+  transactions Transaction[]
+
+  @@index([mosqueId])
+  @@map("categories")
+}
+
+model Transaction {
+  id        BigInt      @id @default(autoincrement())
+  mosqueId  BigInt      @map("mosque_id")
+  fundId    BigInt      @map("fund_id")
+  categoryId BigInt     @map("category_id")
+  // Belum ada foreign key ke "programs" — tabel itu baru dibuat Tahap 4. Kolom id-nya
+  // disiapkan dari sekarang (sesuai bagian 5 PRD) supaya tidak perlu migrasi ubah struktur lagi.
+  programId BigInt?     @map("program_id")
+  direction TxDirection
+  amount    BigInt
+  trxDate   DateTime    @map("trx_date") @db.Date
+  description String    @db.Text
+  donorName String?     @map("donor_name")
+  donorNamePublic Boolean @default(false) @map("donor_name_public")
+  status    TxStatus    @default(approved)
+  createdBy BigInt      @map("created_by")
+  approvedBy BigInt?    @map("approved_by")
+  approvedAt DateTime?  @map("approved_at")
+  rejectionReason String? @map("rejection_reason") @db.Text
+  correctionOfId BigInt? @unique @map("correction_of_id")
+  correctionReason String? @map("correction_reason") @db.Text
+  transferGroupId String? @map("transfer_group_id")
+  isCorrected Boolean   @default(false) @map("is_corrected")
+  createdAt DateTime    @default(now()) @map("created_at")
+  updatedAt DateTime    @updatedAt @map("updated_at")
+
+  mosque   Mosque    @relation(fields: [mosqueId], references: [id])
+  fund     Fund      @relation(fields: [fundId], references: [id])
+  category Category  @relation(fields: [categoryId], references: [id])
+  creator  User      @relation("TransactionCreatedBy", fields: [createdBy], references: [id])
+  approver User?     @relation("TransactionApprovedBy", fields: [approvedBy], references: [id])
+
+  correctionOf Transaction? @relation("TransactionCorrection", fields: [correctionOfId], references: [id])
+  correctedBy  Transaction? @relation("TransactionCorrection")
+
+  attachments TransactionAttachment[]
+
+  @@index([mosqueId, fundId])
+  @@index([mosqueId, status])
+  @@index([transferGroupId])
+  @@map("transactions")
+}
+
+model TransactionAttachment {
+  id            BigInt   @id @default(autoincrement())
+  mosqueId      BigInt   @map("mosque_id")
+  transactionId BigInt   @map("transaction_id")
+  filePath      String   @map("file_path")
+  mimeType      String   @map("mime_type")
+  sizeBytes     Int      @map("size_bytes")
+  uploadedBy    BigInt   @map("uploaded_by")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  mosque      Mosque      @relation(fields: [mosqueId], references: [id])
+  transaction Transaction @relation(fields: [transactionId], references: [id])
+  uploader    User        @relation(fields: [uploadedBy], references: [id])
+
+  @@index([transactionId])
+  @@map("transaction_attachments")
 }
