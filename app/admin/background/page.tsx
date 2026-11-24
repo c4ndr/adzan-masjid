@@ -26,6 +26,7 @@ const EMPTY: DisplaySettings = {
   layoutStyle: 'classic',
   adzanDefaultSoundUrl: '',
   adzanSoundByPrayer: defaultAdzanSoundByPrayer(),
+  iqomahBeepUrl: '',
   qrisEnabled: false,
   qrisImageUrl: '',
   qrisLabel: 'Scan untuk Donasi',

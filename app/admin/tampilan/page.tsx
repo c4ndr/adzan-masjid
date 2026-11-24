@@ -30,6 +30,7 @@ const EMPTY: DisplaySettings = {
   layoutStyle: 'classic',
   adzanDefaultSoundUrl: '',
   adzanSoundByPrayer: defaultAdzanSoundByPrayer(),
+  iqomahBeepUrl: '',
   qrisEnabled: false,
   qrisImageUrl: '',
   qrisLabel: 'Scan untuk Donasi',
@@ -519,6 +520,42 @@ export default function TampilanPage() {
           <div className="space-y-2">
             <Label>Label di bawah QRIS</Label>
             <Input value={form.qrisLabel} onChange={(e) => setForm({ ...form, qrisLabel: e.target.value })} />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Suara Iqomah</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          <Label>Beep saat hitung mundur iqomah selesai (dibunyikan 2x)</Label>
+          <p className="text-xs text-muted-foreground">Kosongkan untuk pakai beep bawaan.</p>
+          {form.iqomahBeepUrl && (
+            <p className="text-xs text-muted-foreground">
+              File: <span className="font-medium">{form.iqomahBeepUrl.split('/').pop()}</span>
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <FilePicker
+              accept="audio/*"
+              fileType="audio"
+              label="Pilih file suara"
+              onSelect={(url) => setForm({ ...form, iqomahBeepUrl: url })}
+            />
+            {form.iqomahBeepUrl && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setForm({ ...form, iqomahBeepUrl: '' })}
+              >
+                Pakai beep bawaan
+              </Button>
+            )}
+            <Button type="button" variant="outline" size="sm" onClick={() => previewSound(form.iqomahBeepUrl)}>
+              Coba suara
+            </Button>
           </div>
         </CardContent>
       </Card>

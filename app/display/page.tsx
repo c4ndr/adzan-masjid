@@ -70,6 +70,7 @@ const DEFAULT_SETTINGS: DisplaySettings = {
   layoutStyle: 'classic',
   adzanDefaultSoundUrl: '',
   adzanSoundByPrayer: defaultAdzanSoundByPrayer(),
+  iqomahBeepUrl: '',
   qrisEnabled: false,
   qrisImageUrl: '',
   qrisLabel: '',
@@ -1367,7 +1368,7 @@ export default function DisplayPage() {
         // adzan supaya tidak saling memotong kalau jarak adzan-iqomah disetel sangat pendek.
         const beep = iqomahBeepRef.current;
         if (beep) {
-          beep.src = DEFAULT_ADZAN_BEEP_DATA_URI;
+          beep.src = settings.iqomahBeepUrl || DEFAULT_ADZAN_BEEP_DATA_URI;
           const playOnce = () => beep.play().catch(() => {});
           const playSecond = () => {
             beep.removeEventListener('ended', playSecond);
@@ -1387,6 +1388,7 @@ export default function DisplayPage() {
     dateKey,
     settings.adzanSoundByPrayer,
     settings.adzanDefaultSoundUrl,
+    settings.iqomahBeepUrl,
     settings.silentNoticeDurationSec,
     hadits,
   ]);

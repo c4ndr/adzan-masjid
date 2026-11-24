@@ -47,6 +47,7 @@ export interface DisplaySettings {
   layoutStyle: DisplayLayout;
   adzanDefaultSoundUrl: string;
   adzanSoundByPrayer: Record<PrayerName, AdzanSoundSetting>;
+  iqomahBeepUrl: string;
   qrisEnabled: boolean;
   qrisImageUrl: string;
   qrisLabel: string;
