@@ -64,7 +64,7 @@ export function MediaSlide({
           <img
             src={fallbackLogoUrl}
             alt={mosqueName || 'Logo Masjid'}
-            className="h-2/3 w-2/3 object-contain opacity-80"
+            className="h-full w-full object-cover"
           />
         ) : (
           <div className="flex flex-col items-center gap-3 text-white/60">

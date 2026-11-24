@@ -912,19 +912,22 @@ function BottomBar({ layoutStyle, settings, timings, iqomahTimes, nextEvent, cou
   );
 }
 
-// Tampil saat TV baru dinyalakan/direfresh, sampai data masjid, settings, dan font self-hosted
+// Tampil saat TV baru dinyalakan/direfresh, sampai data masjid, settings, dan jadwal sholat
 // selesai dimuat — supaya tidak kelihatan layar polos/kosong sesaat sebelum tampilan utama siap.
+// (Sengaja tidak ikut nunggu document.fonts.ready — API itu bisa tidak pernah resolve di
+// sebagian WebView TV, jadi lebih aman diandalkan ke font self-hosted next/font yang sudah cepat.)
 function SplashScreen({ logoUrl, mosqueName }: { logoUrl: string | null; mosqueName: string }) {
   return (
-    <div className="flex h-screen w-screen flex-col items-center justify-center gap-5 bg-slate-950 text-white">
-      {logoUrl ? (
+    <div className="relative flex h-screen w-screen items-center justify-center bg-slate-950 text-white">
+      {logoUrl && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={logoUrl} alt={mosqueName || 'Logo Masjid'} className="h-40 w-40 animate-pulse object-contain" />
-      ) : (
-        <Landmark className="size-24 animate-pulse text-white/70" />
+        <img src={logoUrl} alt={mosqueName || 'Logo Masjid'} className="absolute inset-0 h-full w-full object-cover opacity-60" />
       )}
-      <p className="text-2xl font-medium text-white/90">{mosqueName || 'Adzan Masjid'}</p>
-      <p className="text-sm text-white/50">Memuat tampilan...</p>
+      <div className="relative z-10 flex flex-col items-center gap-5">
+        {!logoUrl && <Landmark className="size-24 animate-pulse text-white/70" />}
+        <p className="text-2xl font-medium text-white drop-shadow">{mosqueName || 'Adzan Masjid'}</p>
+        <p className="text-sm text-white/70 drop-shadow">Memuat tampilan...</p>
+      </div>
     </div>
   );
 }
@@ -951,7 +954,6 @@ export default function DisplayPage() {
   const [showSilentNotice, setShowSilentNotice] = useState(false);
   const [mosqueLoaded, setMosqueLoaded] = useState(false);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
-  const [fontsReady, setFontsReady] = useState(false);
   const [splashTimedOut, setSplashTimedOut] = useState(false);
 
   const firedRef = useRef<Set<string>>(new Set());
@@ -991,27 +993,6 @@ export default function DisplayPage() {
       setSettingsLoaded(true);
     });
     return unsub;
-  }, []);
-
-  // Layar pembuka (lihat SplashScreen) nunggu sinyal "siap" ini — font self-hosted next/font biasanya
-  // cepat, tapi document.fonts.ready masih bisa butuh waktu di WebView TV yang lebih lemah.
-  useEffect(() => {
-    if (typeof document === 'undefined' || !document.fonts) {
-      const id = setTimeout(() => setFontsReady(true), 0);
-      return () => clearTimeout(id);
-    }
-    let done = false;
-    document.fonts.ready
-      .then(() => {
-        if (!done) {
-          done = true;
-          setFontsReady(true);
-        }
-      })
-      .catch(() => setFontsReady(true));
-    return () => {
-      done = true;
-    };
   }, []);
 
   // Jaring pengaman: jangan sampai layar pembuka nyangkut selamanya kalau ada data yang
@@ -1511,8 +1492,7 @@ export default function DisplayPage() {
   if (!now) return <SplashScreen logoUrl={fallbackLogoUrl} mosqueName={mosqueName} />;
 
   const hasCoords = !!(mosque && mosque.latitude && mosque.longitude);
-  const showSplash =
-    !splashTimedOut && (!mosqueLoaded || !settingsLoaded || !fontsReady || (hasCoords && !timings));
+  const showSplash = !splashTimedOut && (!mosqueLoaded || !settingsLoaded || (hasCoords && !timings));
 
   if (showSplash) return <SplashScreen logoUrl={fallbackLogoUrl} mosqueName={mosqueName} />;
 
