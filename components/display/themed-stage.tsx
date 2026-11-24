@@ -1,0 +1,845 @@
+'use client';
+
+import { Plus_Jakarta_Sans, Outfit, Manrope, Marcellus, Cinzel, Amiri } from 'next/font/google';
+import type { MosqueConfig, Slide, PrayerName } from '@/lib/types';
+import { PRAYER_LABELS, formatHijriDate, type PrayerTimes, type HijriDate } from '@/lib/prayer-times';
+import { getThemeToken, isIslamiTheme, MEDIA_OVERLAY_BG, DOT_INACTIVE, type ThemeToken } from '@/lib/theme-tokens';
+import { BingkaiMihrab, IslamiBackgroundPattern } from './mihrab';
+import { useStageFillScale } from '@/lib/use-stage-scale';
+
+const plusJakarta = Plus_Jakarta_Sans({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800'] });
+const outfit = Outfit({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800'] });
+const manrope = Manrope({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800'] });
+const marcellus = Marcellus({ subsets: ['latin'], weight: ['400'] });
+const cinzel = Cinzel({ subsets: ['latin'], weight: ['500', '700'] });
+const amiri = Amiri({ subsets: ['latin'], weight: ['400', '700'] });
+
+const FONT_FAMILY: Record<string, string> = {
+  'Plus Jakarta Sans': plusJakarta.style.fontFamily,
+  Outfit: outfit.style.fontFamily,
+  Manrope: manrope.style.fontFamily,
+  Marcellus: marcellus.style.fontFamily,
+  Cinzel: cinzel.style.fontFamily,
+};
+const AMIRI_FONT = amiri.style.fontFamily;
+
+const JADWAL_ORDER: { key: keyof PrayerTimes; label: string }[] = [
+  { key: 'Imsak', label: 'Imsak' },
+  { key: 'Fajr', label: 'Subuh' },
+  { key: 'Sunrise', label: 'Terbit' },
+  { key: 'Dhuhr', label: 'Dzuhur' },
+  { key: 'Asr', label: 'Ashar' },
+  { key: 'Maghrib', label: 'Maghrib' },
+  { key: 'Isha', label: 'Isya' },
+];
+
+function fmt(d: Date) {
+  return d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+}
+
+function OctagonStar({ size, color }: { size: number; color: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" style={{ flexShrink: 0 }}>
+      <rect x={14} y={14} width={36} height={36} fill="none" stroke={color} strokeWidth={2} />
+      <rect x={14} y={14} width={36} height={36} fill="none" stroke={color} strokeWidth={2} transform="rotate(45 32 32)" />
+      <circle cx={32} cy={32} r={7} fill="none" stroke={color} strokeWidth={2} />
+    </svg>
+  );
+}
+
+function LineStar({ size, color }: { size: number; color: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 40 40" style={{ flexShrink: 0 }}>
+      <path d="M20 2 L20 38 M2 20 L38 20 M7 7 L33 33 M33 7 L7 33" stroke={color} strokeWidth={2.5} fill="none" strokeLinecap="round" />
+      <circle cx={20} cy={20} r={5} fill="none" stroke={color} strokeWidth={2.5} />
+    </svg>
+  );
+}
+
+interface Common {
+  token: ThemeToken;
+  islami: boolean;
+}
+
+function Header({ token, islami, mosque, now, hijri }: Common & { mosque: MosqueConfig | null; now: Date; hijri: HijriDate | null }) {
+  const masehi = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: 48,
+        right: 48,
+        top: 40,
+        height: 90,
+        display: 'flex',
+        alignItems: 'flex-start',
+        justifyContent: 'space-between',
+        borderBottom: `1px solid ${token.line}`,
+        paddingBottom: 18,
+      }}
+    >
+      <div style={{ display: 'flex', gap: 20, alignItems: 'flex-start', minWidth: 0 }}>
+        <OctagonStar size={64} color={token.accent} />
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontFamily: FONT_FAMILY[token.display], fontSize: 38, fontWeight: 700, lineHeight: 1.1 }}>
+            {mosque?.name || 'Nama Masjid'}
+          </div>
+          {mosque?.address && <div style={{ fontSize: 20, color: token.muted, marginTop: 4 }}>{mosque.address}</div>}
+        </div>
+      </div>
+
+      {islami && (
+        <div
+          style={{
+            position: 'absolute',
+            left: '50%',
+            top: 2,
+            transform: 'translateX(-50%)',
+            fontFamily: AMIRI_FONT,
+            fontSize: 40,
+            color: token.accent,
+            direction: 'rtl',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ
+        </div>
+      )}
+
+      <div style={{ textAlign: 'right', flexShrink: 0 }}>
+        <div style={{ fontSize: 30, fontWeight: 600 }}>{masehi}</div>
+        {hijri && <div style={{ fontSize: 22, fontWeight: 600, color: token.accent, marginTop: 4 }}>{formatHijriDate(hijri)}</div>}
+      </div>
+    </div>
+  );
+}
+
+function ClockCard({
+  token,
+  now,
+  nextLabel,
+  nextTime,
+  countdown,
+  progress,
+}: Common & { now: Date; nextLabel: string; nextTime: string; countdown: string; progress: number }) {
+  const hhmm = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  const ss = String(now.getSeconds()).padStart(2, '0');
+  return (
+    <div
+      style={{
+        position: 'relative',
+        height: 300,
+        padding: '26px 32px',
+        background: token.surface,
+        border: `1px solid ${token.line}`,
+        borderRadius: token.radius,
+      }}
+    >
+      <span style={{ position: 'absolute', top: 26, right: 32, fontSize: 22, fontWeight: 700, color: token.accent }}>WIB</span>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
+        <span style={{ fontSize: 156, fontWeight: 800, letterSpacing: -4, lineHeight: 1 }}>{hhmm}</span>
+        <span style={{ fontSize: 56, color: token.muted, fontWeight: 600 }}>{ss}</span>
+      </div>
+      <div style={{ marginTop: 14, display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
+        <p style={{ fontSize: 22, color: token.muted }}>
+          Menuju <span style={{ fontWeight: 700, color: token.text }}>{nextLabel}</span> · {nextTime}
+        </p>
+        <p style={{ fontSize: 40, fontWeight: 700, color: token.accent }}>−{countdown}</p>
+      </div>
+      <div style={{ marginTop: 14, height: 8, borderRadius: 8, background: token.line, overflow: 'hidden' }}>
+        <div
+          style={{
+            height: '100%',
+            borderRadius: 8,
+            background: token.accent,
+            width: `${Math.round(Math.max(0, Math.min(1, progress)) * 100)}%`,
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function InfoCard({ token, rows }: Common & { rows: { label: string; value: string; note?: string }[] }) {
+  // Jumlah baris berubah-ubah (Kas lewat toggle admin, PHBI muncul kalau datanya ada) — tinggi kartu
+  // tetap 208 seperti spek, jadi kalau lebih dari 3 baris, kecilkan marker/font sedikit agar tidak
+  // bertumpuk, bukan mengubah tinggi kartu (yang bisa geser kartu jam & ayat di atas/bawahnya).
+  const dense = rows.length > 3;
+  const markerHeight = dense ? 30 : 40;
+  const labelSize = dense ? 14 : 16;
+  const valueSize = dense ? 20 : 24;
+  const noteSize = dense ? 16 : 20;
+  return (
+    <div
+      style={{
+        height: 208,
+        padding: '20px 28px',
+        background: token.surface,
+        border: `1px solid ${token.line}`,
+        borderRadius: token.radius,
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'space-between',
+      }}
+    >
+      {rows.map((row, i) => (
+        <div
+          key={row.label}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 18,
+            borderBottom: i < rows.length - 1 ? `1px solid ${token.line}` : 'none',
+            paddingBottom: i < rows.length - 1 ? (dense ? 4 : 8) : 0,
+          }}
+        >
+          <span style={{ width: 6, height: markerHeight, background: i === 0 ? token.accent : token.line, flexShrink: 0 }} />
+          <span
+            style={{
+              width: 230,
+              fontSize: labelSize,
+              color: token.muted,
+              textTransform: 'uppercase',
+              letterSpacing: 1.5,
+              flexShrink: 0,
+            }}
+          >
+            {row.label}
+          </span>
+          <span
+            style={{
+              fontSize: valueSize,
+              fontWeight: 600,
+              flex: 1,
+              minWidth: 0,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {row.value}
+          </span>
+          {row.note && <span style={{ fontSize: noteSize, color: token.muted, flexShrink: 0 }}>{row.note}</span>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function AyatCard({ token, text, durationSec }: Common & { text: string; durationSec: number }) {
+  // Dibuat running text font besar (bukan kutipan statis kecil) — ini konten penting yang harus
+  // tetap terbaca walau TV dipasang tinggi/jauh dari jamaah.
+  return (
+    <div
+      style={{
+        height: 116,
+        background: token.surface,
+        border: `1px solid ${token.line}`,
+        borderRadius: token.radius,
+        display: 'flex',
+        alignItems: 'stretch',
+        overflow: 'hidden',
+      }}
+    >
+      <div
+        style={{
+          flexShrink: 0,
+          display: 'flex',
+          alignItems: 'center',
+          background: token.accent,
+          color: token.onAccent,
+          fontSize: 20,
+          fontWeight: 800,
+          letterSpacing: 1.5,
+          textTransform: 'uppercase',
+          padding: '0 28px',
+        }}
+      >
+        Hadits
+      </div>
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', overflow: 'hidden' }}>
+        {text && (
+          <div
+            style={{
+              display: 'flex',
+              width: 'max-content',
+              whiteSpace: 'nowrap',
+              fontSize: 34,
+              fontWeight: 600,
+              animation: `marquee ${durationSec}s linear infinite`,
+            }}
+          >
+            <span style={{ paddingRight: 100 }}>{text}</span>
+            <span style={{ paddingRight: 100 }}>{text}</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function MediaBox({
+  token,
+  islami,
+  slide,
+  dotCount,
+  activeDot,
+  stageItemsCount,
+  onAdvance,
+}: Common & { slide: Slide | null; dotCount: number; activeDot: number; stageItemsCount: number; onAdvance: () => void }) {
+  const w = 1166;
+  const h = 656;
+  return (
+    <div
+      style={{
+        position: 'relative',
+        width: w,
+        height: h,
+        background: token.surface,
+        border: islami ? 'none' : `1px solid ${token.line}`,
+        borderRadius: islami ? 0 : token.radius + 4,
+        overflow: 'hidden',
+      }}
+    >
+      {/* Video/gambar SELALU dibatasi di dalam kotak media ini (tidak pernah full-screen) —
+          rotasi antar-slide tetap jalan lewat onAdvance, sama seperti tema lain. */}
+      {slide &&
+        (slide.mediaType === 'video' ? (
+          <video
+            key={slide.id}
+            src={slide.mediaUrl}
+            className="h-full w-full object-cover"
+            autoPlay
+            muted
+            loop={stageItemsCount <= 1}
+            playsInline
+            onEnded={stageItemsCount > 1 ? onAdvance : undefined}
+            onError={onAdvance}
+          />
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={slide.mediaUrl} alt={slide.label || 'Media'} className="h-full w-full object-cover" />
+        ))}
+
+      {slide?.label && (
+        <div
+          style={{
+            position: 'absolute',
+            left: islami ? 30 : 0,
+            right: islami ? 30 : 0,
+            bottom: islami ? 26 : 0,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '26px 36px',
+            background: MEDIA_OVERLAY_BG,
+          }}
+        >
+          <div>
+            <p style={{ fontSize: 16, fontWeight: 700, textTransform: 'uppercase', color: token.accentOnDark }}>PENGUMUMAN</p>
+            <p style={{ fontSize: 28, fontWeight: 600, color: '#FFFFFF' }}>{slide.label}</p>
+          </div>
+          {dotCount > 1 && (
+            <div style={{ display: 'flex', gap: 6 }}>
+              {Array.from({ length: dotCount }).map((_, i) => (
+                <span
+                  key={i}
+                  style={{
+                    width: i === activeDot ? 34 : 10,
+                    height: 10,
+                    borderRadius: 10,
+                    background: i === activeDot ? token.accentOnDark : DOT_INACTIVE,
+                  }}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {islami && (
+        <BingkaiMihrab
+          w={w}
+          h={h}
+          tepi={30}
+          bawah={26}
+          pangkal={250}
+          puncak={70}
+          lekuk={4}
+          pakaiLentera={false}
+          ground={token.ground ?? token.bg}
+          style={{ position: 'absolute', inset: 0 }}
+        />
+      )}
+    </div>
+  );
+}
+
+function PrayerGrid({
+  token,
+  islami,
+  timings,
+  nextKey,
+  size,
+}: Common & { timings: PrayerTimes; nextKey: PrayerName | null; size: 'large' | 'small' }) {
+  const isLarge = size === 'large';
+  const cardRadius = isLarge ? (islami ? undefined : token.radius) : Math.min(token.radius, 14);
+  return (
+    <div
+      style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+        gap: isLarge ? 16 : 10,
+        height: isLarge ? 150 : undefined,
+      }}
+    >
+      {JADWAL_ORDER.map(({ key, label }) => {
+        const isNext = nextKey === key;
+        const domeRadius = isLarge && islami ? '64px 64px 14px 14px / 36px 36px 14px 14px' : cardRadius;
+        return (
+          <div
+            key={key}
+            style={{
+              borderRadius: domeRadius,
+              background: isNext ? token.accent : token.surface,
+              border: `1px solid ${isNext ? token.accent : token.line}`,
+              padding: isLarge ? '14px 0' : '12px 0',
+              textAlign: 'center',
+              position: 'relative',
+            }}
+          >
+            {isLarge && isNext && (
+              <span
+                style={{
+                  position: 'absolute',
+                  top: -14,
+                  left: '50%',
+                  transform: 'translateX(-50%)',
+                  background: token.bg,
+                  border: `1px solid ${token.accent}`,
+                  color: token.accent,
+                  fontSize: 14,
+                  fontWeight: 700,
+                  borderRadius: 20,
+                  padding: '2px 12px',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                BERIKUTNYA
+              </span>
+            )}
+            <p
+              style={{
+                fontSize: isLarge ? 20 : 16,
+                fontWeight: 600,
+                textTransform: 'uppercase',
+                color: isNext ? token.onAccent : token.muted,
+                marginBottom: 4,
+              }}
+            >
+              {label}
+            </p>
+            <p style={{ fontSize: isLarge ? 54 : 34, fontWeight: 800, color: isNext ? token.onAccent : token.text }}>
+              {timings[key]}
+            </p>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Ticker({ token, text, durationSec }: Common & { text: string; durationSec: number }) {
+  if (!text) return null;
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: 48,
+        right: 48,
+        bottom: 0,
+        height: 64,
+        background: token.surface,
+        borderTop: `1px solid ${token.line}`,
+        display: 'flex',
+        alignItems: 'center',
+        overflow: 'hidden',
+        borderRadius: `${token.radius}px ${token.radius}px 0 0`,
+      }}
+    >
+      <div
+        style={{
+          flexShrink: 0,
+          background: token.accent,
+          color: token.onAccent,
+          fontSize: 20,
+          fontWeight: 800,
+          padding: '8px 28px',
+          height: '100%',
+          display: 'flex',
+          alignItems: 'center',
+        }}
+      >
+        INFO
+      </div>
+      <div style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
+        <div
+          style={{
+            display: 'flex',
+            width: 'max-content',
+            whiteSpace: 'nowrap',
+            fontSize: 24,
+            animation: `marquee ${durationSec}s linear infinite`,
+          }}
+        >
+          <span style={{ paddingRight: 80 }}>{text}</span>
+          <span style={{ paddingRight: 80 }}>{text}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface UtamaScreenProps extends Common {
+  mosque: MosqueConfig | null;
+  now: Date;
+  hijri: HijriDate | null;
+  timings: PrayerTimes | null;
+  nextKey: PrayerName | null;
+  nextLabel: string;
+  nextTimeStr: string;
+  countdown: string;
+  mainProgress: number;
+  infoRows: { label: string; value: string; note?: string }[];
+  hadisText: string;
+  hadisDurationSec: number;
+  currentSlide: Slide | null;
+  slideIndex: number;
+  slideCount: number;
+  stageItemsCount: number;
+  onAdvance: () => void;
+  tickerText: string;
+  marqueeDurationSec: number;
+}
+
+function UtamaScreen(props: UtamaScreenProps) {
+  const {
+    token,
+    islami,
+    mosque,
+    now,
+    hijri,
+    timings,
+    nextKey,
+    nextLabel,
+    nextTimeStr,
+    countdown,
+    mainProgress,
+    infoRows,
+    hadisText,
+    hadisDurationSec,
+    currentSlide,
+    slideIndex,
+    slideCount,
+    stageItemsCount,
+    onAdvance,
+    tickerText,
+    marqueeDurationSec,
+  } = props;
+  return (
+    <>
+      <Header token={token} islami={islami} mosque={mosque} now={now} hijri={hijri} />
+
+      <div style={{ position: 'absolute', left: 48, right: 48, top: 158, height: 656, display: 'flex', gap: 40 }}>
+        <div style={{ width: 618, display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <ClockCard token={token} islami={islami} now={now} nextLabel={nextLabel} nextTime={nextTimeStr} countdown={countdown} progress={mainProgress} />
+          <InfoCard token={token} islami={islami} rows={infoRows} />
+          <AyatCard token={token} islami={islami} text={hadisText} durationSec={hadisDurationSec} />
+        </div>
+        <MediaBox
+          token={token}
+          islami={islami}
+          slide={currentSlide}
+          dotCount={slideCount}
+          activeDot={slideIndex}
+          stageItemsCount={stageItemsCount}
+          onAdvance={onAdvance}
+        />
+      </div>
+
+      {timings && (
+        <div style={{ position: 'absolute', left: 48, right: 48, top: 842, height: 150 }}>
+          <PrayerGrid token={token} islami={islami} timings={timings} nextKey={nextKey} size="large" />
+        </div>
+      )}
+
+      <Ticker token={token} islami={islami} text={tickerText} durationSec={marqueeDurationSec} />
+    </>
+  );
+}
+
+interface IqomahScreenProps extends Common {
+  mosque: MosqueConfig | null;
+  now: Date;
+  hijri: HijriDate | null;
+  nextLabel: string;
+  countdown: string;
+  iqomahProgress: number;
+  adzanTimeStr: string;
+  iqomahTimeStr: string;
+}
+
+function IqomahScreen({ token, islami, mosque, now, hijri, nextLabel, countdown, iqomahProgress, adzanTimeStr, iqomahTimeStr }: IqomahScreenProps) {
+  const masehi = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const hhmm = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+
+  const reminders = ['Luruskan dan rapatkan shaf', 'Matikan atau senyapkan ponsel'];
+
+  if (islami) {
+    return (
+      <>
+        <BingkaiMihrab
+          w={1920}
+          h={1080}
+          tepi={90}
+          bawah={40}
+          pangkal={430}
+          puncak={160}
+          lekuk={5}
+          pakaiLentera
+          ground={token.ground ?? token.bg}
+          style={{ position: 'absolute', inset: 0 }}
+        />
+        <div
+          style={{
+            position: 'absolute',
+            top: 22,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            background: token.ground ?? token.bg,
+            border: `2px solid ${token.accent}`,
+            borderRadius: 40,
+            padding: '14px 48px',
+            fontFamily: FONT_FAMILY[token.display],
+            fontSize: 30,
+            color: '#F6E9C2',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {mosque?.name || 'Nama Masjid'}
+        </div>
+
+        <div
+          style={{
+            position: 'absolute',
+            left: 0,
+            right: 0,
+            top: 215,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 18,
+          }}
+        >
+          <p style={{ fontSize: 24, color: token.muted }}>
+            <span style={{ fontWeight: 700, color: token.text }}>{hhmm}</span> · {masehi}
+            {hijri ? ` · ${formatHijriDate(hijri)}` : ''}
+          </p>
+          <p style={{ fontFamily: AMIRI_FONT, fontSize: 44, color: token.accent, direction: 'rtl' }}>إِقَامَةُ الصَّلَاةِ</p>
+          <p style={{ fontFamily: FONT_FAMILY[token.display], fontSize: 36, letterSpacing: 10, color: token.accent, textTransform: 'uppercase' }}>
+            IQAMAH {nextLabel}
+          </p>
+          <p style={{ fontSize: 260, fontWeight: 800, letterSpacing: -8, lineHeight: 1 }}>{countdown}</p>
+          <div style={{ width: 820, height: 10, borderRadius: 10, background: token.line, overflow: 'hidden' }}>
+            <div style={{ height: '100%', background: token.accent, width: `${Math.round(Math.max(0, Math.min(1, iqomahProgress)) * 100)}%` }} />
+          </div>
+          <p style={{ fontSize: 22, color: token.muted }}>
+            Adzan {adzanTimeStr} · Iqamah {iqomahTimeStr}
+          </p>
+        </div>
+
+        <div
+          style={{
+            position: 'absolute',
+            left: 0,
+            right: 0,
+            bottom: 82,
+            textAlign: 'center',
+            fontSize: 26,
+            fontWeight: 600,
+            color: token.text,
+          }}
+        >
+          {reminders.join(`  ◆  `)}
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <div
+        style={{
+          position: 'absolute',
+          left: 48,
+          right: 48,
+          top: 40,
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'flex-start',
+          borderBottom: `1px solid ${token.line}`,
+          paddingBottom: 18,
+        }}
+      >
+        <p style={{ fontFamily: FONT_FAMILY[token.display], fontSize: 30, fontWeight: 700 }}>{mosque?.name || 'Nama Masjid'}</p>
+        <div style={{ textAlign: 'right' }}>
+          <p style={{ fontSize: 22, color: token.muted }}>
+            {masehi}
+            {hijri ? ` · ${formatHijriDate(hijri)}` : ''}
+          </p>
+          <p style={{ fontSize: 44, fontWeight: 800, marginTop: 4 }}>{hhmm}</p>
+        </div>
+      </div>
+
+      <div
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          top: 280,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: 28,
+        }}
+      >
+        <LineStar size={72} color={token.accent} />
+        <p style={{ fontFamily: FONT_FAMILY[token.display], fontSize: 34, letterSpacing: 10, color: token.accent, textTransform: 'uppercase' }}>
+          IQAMAH {nextLabel}
+        </p>
+        <p style={{ fontSize: 300, fontWeight: 800, letterSpacing: -8, lineHeight: 1 }}>{countdown}</p>
+        <div style={{ width: 900, height: 10, borderRadius: 10, background: token.line, overflow: 'hidden' }}>
+          <div style={{ height: '100%', background: token.accent, width: `${Math.round(Math.max(0, Math.min(1, iqomahProgress)) * 100)}%` }} />
+        </div>
+        <p style={{ fontSize: 22, color: token.muted }}>
+          Adzan {adzanTimeStr} · Iqamah {iqomahTimeStr}
+        </p>
+      </div>
+
+      <div style={{ position: 'absolute', left: 48, right: 48, bottom: 48, display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 20 }}>
+        {reminders.map((r) => (
+          <div
+            key={r}
+            style={{
+              background: token.surface,
+              border: `1px solid ${token.line}`,
+              borderRadius: token.radius,
+              padding: '24px 28px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 16,
+              fontSize: 26,
+              fontWeight: 600,
+            }}
+          >
+            <LineStar size={40} color={token.accent} />
+            {r}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+
+export interface ThemedStageProps {
+  themeId: string;
+  screen: 'utama' | 'iqomah';
+  mosque: MosqueConfig | null;
+  now: Date;
+  hijri: HijriDate | null;
+  timings: PrayerTimes | null;
+  nextEvent: { type: 'adzan' | 'iqomah'; key: PrayerName; time: Date } | null;
+  countdown: string;
+  mainProgress: number;
+  iqomahProgress: number;
+  hadisText: string;
+  hadisDurationSec: number;
+  infoRows: { label: string; value: string; note?: string }[];
+  currentSlide: Slide | null;
+  slideIndex: number;
+  slideCount: number;
+  tickerText: string;
+  marqueeDurationSec: number;
+  stageItemsCount: number;
+  onAdvance: () => void;
+}
+
+export function ThemedStage(props: ThemedStageProps) {
+  const token = getThemeToken(props.themeId) ?? getThemeToken('g1')!;
+  const islami = isIslamiTheme(token);
+  const scale = useStageFillScale();
+
+  const nextLabel = props.nextEvent ? PRAYER_LABELS[props.nextEvent.key] : '';
+  const nextTimeStr = props.nextEvent ? fmt(props.nextEvent.time) : '';
+  const adzanTimeStr = props.nextEvent && props.timings ? props.timings[props.nextEvent.key] : '';
+  const iqomahTimeStr = props.nextEvent ? fmt(props.nextEvent.time) : '';
+
+  return (
+    <div
+      className="fixed left-1/2 top-1/2 overflow-hidden"
+      style={{
+        width: 1920,
+        height: 1080,
+        background: token.screenBackground ?? token.bg,
+        color: token.text,
+        fontFamily: FONT_FAMILY[token.font],
+        transform: `translate(-50%, -50%) scale(${scale.x}, ${scale.y})`,
+        transformOrigin: 'center center',
+      }}
+    >
+      {islami && <IslamiBackgroundPattern accent={token.accent} />}
+
+      {props.screen === 'utama' && (
+        <UtamaScreen
+          token={token}
+          islami={islami}
+          mosque={props.mosque}
+          now={props.now}
+          hijri={props.hijri}
+          timings={props.timings}
+          nextKey={props.nextEvent?.type === 'adzan' ? props.nextEvent.key : null}
+          nextLabel={nextLabel}
+          nextTimeStr={nextTimeStr}
+          countdown={props.countdown}
+          mainProgress={props.mainProgress}
+          infoRows={props.infoRows}
+          hadisText={props.hadisText}
+          hadisDurationSec={props.hadisDurationSec}
+          currentSlide={props.currentSlide}
+          slideIndex={props.slideIndex}
+          slideCount={props.slideCount}
+          stageItemsCount={props.stageItemsCount}
+          onAdvance={props.onAdvance}
+          tickerText={props.tickerText}
+          marqueeDurationSec={props.marqueeDurationSec}
+        />
+      )}
+
+      {props.screen === 'iqomah' && (
+        <IqomahScreen
+          token={token}
+          islami={islami}
+          mosque={props.mosque}
+          now={props.now}
+          hijri={props.hijri}
+          nextLabel={nextLabel}
+          countdown={props.countdown}
+          iqomahProgress={props.iqomahProgress}
+          adzanTimeStr={adzanTimeStr}
+          iqomahTimeStr={iqomahTimeStr}
+        />
+      )}
+    </div>
+  );
+}

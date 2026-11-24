@@ -30,6 +30,10 @@ import {
 import { DEFAULT_CALC_METHOD } from '@/lib/calc-methods';
 import { DEFAULT_ADZAN_BEEP_DATA_URI, defaultAdzanSoundByPrayer } from '@/lib/sound';
 import { fetchNearestPhbi, type NearestPhbi } from '@/lib/phbi';
+import { useStageScale } from '@/lib/use-stage-scale';
+import { getThemeToken } from '@/lib/theme-tokens';
+import { isSlideScheduledNow } from '@/lib/slide-schedule';
+import { ThemedStage } from '@/components/display/themed-stage';
 
 const fredoka = Fredoka({ subsets: ['latin'], weight: ['400', '500', '600', '700'] });
 
@@ -76,6 +80,7 @@ const DEFAULT_SETTINGS: DisplaySettings = {
   kepengurusanDisplayMode: 'slideshow',
   kajianEnabled: true,
   kajianDisplayMode: 'slideshow',
+  kasEnabled: true,
   fontScale: 1,
   prayerTimesScale: 1,
 };
@@ -310,23 +315,6 @@ const PAPER_CLOUDS: { left: number; top: number; width: number; height: number; 
   },
 ];
 
-// Kanvas tetap 1920x1080 (kayak mockup asli), discale UTUH (letterbox) biar proporsinya
-// SELALU sama persis di jendela/layar ukuran apa pun — beda dari layout lain di file ini
-// yang pakai scaling lebar-viewport-saja (lihat applyScale di DisplayPage), yang bikin tema
-// ini dulu "acak-acakan" kalau rasio jendela bukan 16:9 pas.
-function usePaperStageScale() {
-  const [scale, setScale] = useState(1);
-  useEffect(() => {
-    function update() {
-      setScale(Math.min(window.innerWidth / 1920, window.innerHeight / 1080));
-    }
-    update();
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
-  }, []);
-  return scale;
-}
-
 function PaperDecor() {
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden" style={{ zIndex: 0 }}>
@@ -381,7 +369,7 @@ function PaperStage({
   tickerText: string;
   marqueeDurationSec: number;
 }) {
-  const scale = usePaperStageScale();
+  const scale = useStageScale();
   const hhmm = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
   const ss = String(now.getSeconds()).padStart(2, '0');
   const masehi = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -659,8 +647,8 @@ interface TopBarProps {
 }
 
 function TopBar({ layoutStyle, now, mosque, settings, hijri }: TopBarProps) {
-  // Tema "paper" render header-nya sendiri di dalam PaperStage (lihat DisplayPage).
-  if (layoutStyle === 'paper') return null;
+  // Tema "paper" & "themed" render header-nya sendiri (lihat PaperStage / ThemedStage).
+  if (layoutStyle === 'paper' || layoutStyle === 'themed') return null;
 
   if (layoutStyle === 'card') {
     const frameStyle = { boxShadow: `0 0 0 2px ${settings.accentColor}55, 0 10px 20px rgba(0,0,0,0.3)` };
@@ -795,8 +783,8 @@ interface BottomBarProps {
 function BottomBar({ layoutStyle, settings, timings, iqomahTimes, nextEvent, countdown }: BottomBarProps) {
   if (!timings || !iqomahTimes) return null;
 
-  // Tema "paper" render grid jadwalnya sendiri di dalam PaperStage (lihat DisplayPage).
-  if (layoutStyle === 'paper') return null;
+  // Tema "paper" & "themed" render grid jadwalnya sendiri (lihat PaperStage / ThemedStage).
+  if (layoutStyle === 'paper' || layoutStyle === 'themed') return null;
 
   if (layoutStyle === 'card') {
     return (
@@ -938,6 +926,7 @@ export default function DisplayPage() {
 
   const firedRef = useRef<Set<string>>(new Set());
   const audioRef = useRef<HTMLAudioElement>(null);
+  const iqomahBeepRef = useRef<HTMLAudioElement>(null);
   const overlayTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const stageCycleRef = useRef(0);
   const stageAdvanceRef = useRef<() => void>(() => {});
@@ -1016,6 +1005,9 @@ export default function DisplayPage() {
           ...data,
           mediaUrl: data.mediaUrl ?? data.imageUrl ?? '',
           mediaType: data.mediaType ?? 'image',
+          scheduleEnabled: data.scheduleEnabled ?? false,
+          startTime: data.startTime ?? '',
+          endTime: data.endTime ?? '',
         } as Slide;
       });
       setSlides(all.filter((s) => s.active));
@@ -1041,8 +1033,15 @@ export default function DisplayPage() {
     return unsub;
   }, []);
 
+  // Slide dengan jadwal jam manual (scheduleEnabled) hanya ikut rotasi selama jam tayangnya;
+  // dicek ulang tiap detik karena bergantung pada `now`.
+  const visibleSlides = useMemo(
+    () => (now ? slides.filter((s) => isSlideScheduledNow(s, now)) : slides),
+    [slides, now]
+  );
+
   const stageItems = useMemo<StageItem[]>(() => {
-    const items: StageItem[] = slides.map((slide) => ({ kind: 'slide', slide }));
+    const items: StageItem[] = visibleSlides.map((slide) => ({ kind: 'slide', slide }));
     if (settings.kepengurusanEnabled && pengurus.length > 0 && settings.kepengurusanDisplayMode !== 'fixed') {
       items.push({ kind: 'pengurus' });
     }
@@ -1051,7 +1050,7 @@ export default function DisplayPage() {
     }
     return items;
   }, [
-    slides,
+    visibleSlides,
     pengurus,
     kajian,
     settings.kepengurusanEnabled,
@@ -1183,6 +1182,82 @@ export default function DisplayPage() {
     return petugasJumat.find((p) => new Date(p.date).toDateString() === now.toDateString()) ?? null;
   }, [now, petugasJumat]);
 
+  // Dipakai khusus kartu info tema "Tema Lengkap" — beda dari jumatIni (yang cuma terisi hari Jumat),
+  // ini cari jadwal khotib terdekat (hari ini atau yang akan datang) supaya kartunya tidak kosong di hari lain.
+  const upcomingJumat = useMemo(() => {
+    if (!now) return null;
+    if (jumatIni) return jumatIni;
+    const todayStart = new Date(now).setHours(0, 0, 0, 0);
+    const future = petugasJumat.filter((p) => p.date >= todayStart).sort((a, b) => a.date - b.date);
+    return future[0] ?? null;
+  }, [now, petugasJumat, jumatIni]);
+
+  const upcomingKajian = useMemo(() => {
+    if (!now || kajian.length === 0) return null;
+    const todayIdx = now.getDay();
+    let best: JadwalKajian | null = null;
+    let bestDist = Infinity;
+    for (const k of kajian) {
+      const dist = (DAYS_OF_WEEK.indexOf(k.day) - todayIdx + 7) % 7;
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = k;
+      }
+    }
+    return best;
+  }, [now, kajian]);
+
+  // Hitung Mundur PHBI bersifat opsional (muncul kalau datanya ada) — detail Kas (saldo & mutasi
+  // masuk/keluar) TIDAK dimasukkan sebagai baris di sini karena tidak ada ruang untuk rinciannya;
+  // lihat themedTickerText di bawah, kas ditampilkan sebagai running text di situ.
+  const themedInfoRows = useMemo(() => {
+    const rows: { label: string; value: string; note?: string }[] = [
+      {
+        label: 'Khatib Jumat',
+        value: upcomingJumat?.khotib || 'Belum dijadwalkan',
+        note: upcomingJumat
+          ? new Date(upcomingJumat.date).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })
+          : undefined,
+      },
+      {
+        label: 'Kajian Berikutnya',
+        value: upcomingKajian?.name || 'Belum ada jadwal',
+        note: upcomingKajian ? `${upcomingKajian.day} ${upcomingKajian.time}` : undefined,
+      },
+    ];
+    if (phbi && phbi.daysUntil >= 0) {
+      rows.push({
+        label: 'Hitung Mundur PHBI',
+        value: phbi.name,
+        note: phbi.daysUntil === 0 ? 'Hari Ini' : `${phbi.daysUntil} Hari`,
+      });
+    }
+    return rows;
+  }, [upcomingJumat, upcomingKajian, phbi]);
+
+  // Tiker khusus tema "Tema Lengkap": pengumuman + (kalau toggle Kas aktif) rincian saldo & mutasi
+  // kas masjid — hadits sudah punya tempat sendiri (Kartu Hadits), jadi tidak diulang di sini.
+  const themedTickerText = useMemo(() => {
+    const items = announcements.map((a) => a.text);
+    if (settings.kasEnabled && kasText) items.push(kasText);
+    return items.join('     •     ');
+  }, [announcements, settings.kasEnabled, kasText]);
+  const themedMarqueeDurationSec = Math.max(20, themedTickerText.length * 0.15);
+
+  // Kartu Hadits tema "Tema Lengkap" dibuat running text font besar (bukan kutipan statis kecil) —
+  // supaya tetap terbaca dari jarak jauh/TV dipasang tinggi, dan semua hadits aktif ikut bergulir.
+  const hadisTickerText = useMemo(
+    () => hadits.map((h) => h.text + (h.source ? ` — ${h.source}` : '')).join('     •     '),
+    [hadits]
+  );
+  const hadisTickerDurationSec = Math.max(20, hadisTickerText.length * 0.15);
+
+  // Tema "Tema Lengkap": slide ikut berotasi tapi SELALU dalam kotak media yang disediakan,
+  // tidak pernah menutupi seluruh layar (lihat MediaBox di themed-stage.tsx).
+  const currentSlide = activeStage?.kind === 'slide' ? activeStage.slide : visibleSlides[0] ?? null;
+  const slideIndex =
+    activeStage?.kind === 'slide' ? Math.max(0, visibleSlides.findIndex((s) => s.id === activeStage.slide.id)) : 0;
+
   const iqomahDelays = mosque?.iqomahDelays ?? DEFAULT_IQOMAH_DELAYS;
 
   const iqomahTimes = useMemo(() => {
@@ -1218,6 +1293,36 @@ export default function DisplayPage() {
     const s = Math.floor((diff % 60000) / 1000);
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }, [nextEvent, now]);
+
+  // Dipakai khusus progress bar kartu jam tema "Tema Lengkap" — seberapa jauh waktu sudah
+  // berjalan dari event (adzan/iqomah) sebelumnya menuju event berikutnya.
+  const prevEventTime = useMemo(() => {
+    if (!timings || !iqomahTimes || !now) return null;
+    const times: Date[] = [];
+    for (const key of PRAYER_ORDER) {
+      times.push(timeStringToDate(timings[key], now));
+      times.push(iqomahTimes[key]);
+    }
+    times.sort((a, b) => a.getTime() - b.getTime());
+    const past = times.filter((t) => t.getTime() <= now.getTime());
+    if (past.length > 0) return past[past.length - 1];
+    return new Date(now.getTime() - 6 * 3600000);
+  }, [timings, iqomahTimes, now]);
+
+  const mainProgress = useMemo(() => {
+    if (!nextEvent || !prevEventTime || !now) return 0;
+    const total = nextEvent.time.getTime() - prevEventTime.getTime();
+    if (total <= 0) return 0;
+    return (now.getTime() - prevEventTime.getTime()) / total;
+  }, [nextEvent, prevEventTime, now]);
+
+  const iqomahProgress = useMemo(() => {
+    if (!nextEvent || nextEvent.type !== 'iqomah' || !timings || !now) return 0;
+    const adzanTime = timeStringToDate(timings[nextEvent.key], now);
+    const total = nextEvent.time.getTime() - adzanTime.getTime();
+    if (total <= 0) return 0;
+    return (now.getTime() - adzanTime.getTime()) / total;
+  }, [nextEvent, timings, now]);
 
   // Sekali per adzan per hari: bunyikan suara & tampilkan hadits fullscreen sesaat.
   // Sekali per iqomah per hari: tampilkan pemberitahuan "Harap Tenang" fullscreen.
@@ -1257,6 +1362,22 @@ export default function DisplayPage() {
           () => setShowSilentNotice(false),
           (settings.silentNoticeDurationSec || 90) * 1000
         );
+
+        // Beep 2x saat hitung mundur iqomah selesai (waktu sholat tiba) — audio terpisah dari suara
+        // adzan supaya tidak saling memotong kalau jarak adzan-iqomah disetel sangat pendek.
+        const beep = iqomahBeepRef.current;
+        if (beep) {
+          beep.src = DEFAULT_ADZAN_BEEP_DATA_URI;
+          const playOnce = () => beep.play().catch(() => {});
+          const playSecond = () => {
+            beep.removeEventListener('ended', playSecond);
+            beep.currentTime = 0;
+            playOnce();
+          };
+          beep.addEventListener('ended', playSecond);
+          beep.currentTime = 0;
+          playOnce();
+        }
       }
     }
   }, [
@@ -1270,8 +1391,12 @@ export default function DisplayPage() {
     hadits,
   ]);
 
-  const bgStyle =
-    settings.backgroundType === 'image' && settings.backgroundImages.length > 0
+  const isThemed = settings.layoutStyle === 'themed';
+  const themedToken = isThemed ? (getThemeToken(settings.themeId) ?? getThemeToken('g1')!) : null;
+
+  const bgStyle = themedToken
+    ? { background: themedToken.screenBackground ?? themedToken.bg }
+    : settings.backgroundType === 'image' && settings.backgroundImages.length > 0
       ? {
           backgroundImage: `url(${settings.backgroundImages[bgIndex % settings.backgroundImages.length]})`,
           backgroundSize: 'cover',
@@ -1282,6 +1407,7 @@ export default function DisplayPage() {
   if (!now) return <div className="h-screen w-screen" style={bgStyle} />;
 
   const isPaper = settings.layoutStyle === 'paper';
+  const themedScreen: 'utama' | 'iqomah' = nextEvent?.type === 'iqomah' ? 'iqomah' : 'utama';
 
   return (
     <div
@@ -1289,12 +1415,13 @@ export default function DisplayPage() {
       style={bgStyle}
       onClick={handleDoubleTap}
     >
-      {!isPaper && <div className="absolute inset-0 bg-black/40" />}
+      {!isPaper && !isThemed && <div className="absolute inset-0 bg-black/40" />}
       <audio ref={audioRef} className="hidden" />
+      <audio ref={iqomahBeepRef} className="hidden" />
 
       <TopBar layoutStyle={settings.layoutStyle} now={now} mosque={mosque} settings={settings} hijri={hijri} />
 
-      {kasText && (
+      {kasText && !isThemed && settings.kasEnabled && (
         <div className="relative z-10 mx-8 mt-2 overflow-hidden rounded-xl bg-black/30 py-2">
           <div
             className="flex w-max whitespace-nowrap text-lg font-medium text-white/90"
@@ -1315,7 +1442,7 @@ export default function DisplayPage() {
             </div>
           )}
 
-          {settings.kepengurusanEnabled && settings.kepengurusanDisplayMode === 'fixed' && pengurus.length > 0 && (
+          {!isThemed && settings.kepengurusanEnabled && settings.kepengurusanDisplayMode === 'fixed' && pengurus.length > 0 && (
             <PengurusTable items={pengurus} accentColor={settings.accentColor} compact />
           )}
         </div>
@@ -1331,6 +1458,29 @@ export default function DisplayPage() {
             iqomahDelays={iqomahDelays}
             tickerText={tickerText}
             marqueeDurationSec={marqueeDurationSec}
+          />
+        ) : isThemed ? (
+          <ThemedStage
+            themeId={settings.themeId}
+            screen={themedScreen}
+            mosque={mosque}
+            now={now}
+            hijri={hijri}
+            timings={timings}
+            nextEvent={nextEvent}
+            countdown={countdown}
+            mainProgress={mainProgress}
+            iqomahProgress={iqomahProgress}
+            hadisText={hadisTickerText}
+            hadisDurationSec={hadisTickerDurationSec}
+            infoRows={themedInfoRows}
+            currentSlide={currentSlide}
+            slideIndex={slideIndex}
+            slideCount={visibleSlides.length}
+            tickerText={themedTickerText}
+            marqueeDurationSec={themedMarqueeDurationSec}
+            stageItemsCount={stageItems.length}
+            onAdvance={() => stageAdvanceRef.current()}
           />
         ) : nextEvent?.type === 'iqomah' ? (
           <IqomahFrame
@@ -1349,7 +1499,7 @@ export default function DisplayPage() {
           )
         )}
 
-        {(isPaper || nextEvent?.type !== 'iqomah') && (
+        {(isPaper || nextEvent?.type !== 'iqomah') && (!isThemed || activeStage?.kind !== 'slide') && (
           <ActiveStageOverlay
             activeStage={activeStage}
             stageItemsCount={stageItems.length}
@@ -1361,7 +1511,7 @@ export default function DisplayPage() {
         )}
 
         <div className="absolute right-4 top-4 z-20 flex flex-col items-end gap-3">
-          {settings.qrisEnabled && settings.qrisImageUrl && (
+          {!isThemed && settings.qrisEnabled && settings.qrisImageUrl && (
             <div className="rounded-lg bg-black/40 p-3 text-center">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -1375,7 +1525,7 @@ export default function DisplayPage() {
             </div>
           )}
 
-          {settings.kajianEnabled && settings.kajianDisplayMode === 'fixed' && kajian.length > 0 && (
+          {!isThemed && settings.kajianEnabled && settings.kajianDisplayMode === 'fixed' && kajian.length > 0 && (
             <KajianTable items={kajian} accentColor={settings.accentColor} compact />
           )}
         </div>
@@ -1403,7 +1553,7 @@ export default function DisplayPage() {
         />
       )}
 
-      {jumatIni && (
+      {jumatIni && !isThemed && (
         <div className="relative z-10 border-t border-white/10 bg-black/40 px-8 py-3 text-center text-xl">
           <span className="font-semibold" style={{ color: settings.accentColor }}>
             Jumat Ini
@@ -1414,8 +1564,8 @@ export default function DisplayPage() {
         </div>
       )}
 
-      {/* Tema "paper" render running text-nya sendiri di dalam PaperStage. */}
-      {tickerItems.length > 0 && !isPaper && (
+      {/* Tema "paper" & "themed" render running text-nya sendiri. */}
+      {tickerItems.length > 0 && !isPaper && !isThemed && (
         <div className="relative z-10 overflow-hidden border-t border-white/10 bg-black/50 py-6">
           <div
             className="flex w-max whitespace-nowrap text-4xl font-medium"

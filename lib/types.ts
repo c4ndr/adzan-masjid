@@ -25,7 +25,7 @@ export interface MosqueConfig {
   iqomahDelays: IqomahDelays;
 }
 
-export type DisplayLayout = 'classic' | 'bigclock' | 'board' | 'card' | 'card2' | 'paper';
+export type DisplayLayout = 'classic' | 'bigclock' | 'board' | 'card' | 'card2' | 'paper' | 'themed';
 
 export type PrayerName = 'Fajr' | 'Dhuhr' | 'Asr' | 'Maghrib' | 'Isha';
 
@@ -57,6 +57,7 @@ export interface DisplaySettings {
   kepengurusanDisplayMode: 'slideshow' | 'fixed';
   kajianEnabled: boolean;
   kajianDisplayMode: 'slideshow' | 'fixed';
+  kasEnabled: boolean;
   fontScale: number;
   prayerTimesScale: number;
 }
@@ -106,6 +107,11 @@ export interface Slide {
   order: number;
   createdBy: string;
   createdAt: number;
+  /** Jadwal jam tayang manual (opsional). Kalau scheduleEnabled false, slide tampil kapan saja (seperti biasa). */
+  scheduleEnabled: boolean;
+  /** Format "HH:mm". Berlaku tiap hari; kalau startTime > endTime berarti lintas tengah malam. */
+  startTime: string;
+  endTime: string;
 }
 
 export interface PengurusMasjid {

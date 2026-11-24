@@ -36,6 +36,7 @@ const EMPTY: DisplaySettings = {
   kepengurusanDisplayMode: 'slideshow',
   kajianEnabled: true,
   kajianDisplayMode: 'slideshow',
+  kasEnabled: true,
   fontScale: 1,
   prayerTimesScale: 1,
 };

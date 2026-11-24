@@ -7,6 +7,7 @@ import { useAuth } from '@/lib/auth-context';
 import type { Slide, SlideMediaType } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { FilePicker } from '@/components/file-picker';
@@ -23,6 +24,9 @@ export default function SlidePage() {
   const [mediaUrl, setMediaUrl] = useState('');
   const [mediaType, setMediaType] = useState<SlideMediaType>('image');
   const [label, setLabel] = useState('');
+  const [scheduleEnabled, setScheduleEnabled] = useState(false);
+  const [startTime, setStartTime] = useState('18:00');
+  const [endTime, setEndTime] = useState('20:00');
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -36,6 +40,9 @@ export default function SlidePage() {
             ...data,
             mediaUrl: data.mediaUrl ?? data.imageUrl ?? '',
             mediaType: data.mediaType ?? 'image',
+            scheduleEnabled: data.scheduleEnabled ?? false,
+            startTime: data.startTime || '18:00',
+            endTime: data.endTime || '20:00',
           } as Slide;
         })
       );
@@ -59,10 +66,16 @@ export default function SlidePage() {
         order: Date.now(),
         createdBy: appUser.uid,
         createdAt: Date.now(),
+        scheduleEnabled,
+        startTime,
+        endTime,
       });
       setMediaUrl('');
       setMediaType('image');
       setLabel('');
+      setScheduleEnabled(false);
+      setStartTime('18:00');
+      setEndTime('20:00');
       toast.success('Slide ditambahkan');
     } catch {
       toast.error('Gagal menambahkan slide');
@@ -76,6 +89,14 @@ export default function SlidePage() {
       await updateDoc(doc(db, 'slides', item.id), { active: !item.active });
     } catch {
       toast.error('Gagal mengubah status');
+    }
+  }
+
+  async function updateSchedule(item: Slide, patch: Partial<Pick<Slide, 'scheduleEnabled' | 'startTime' | 'endTime'>>) {
+    try {
+      await updateDoc(doc(db, 'slides', item.id), patch);
+    } catch {
+      toast.error('Gagal mengubah jam tayang');
     }
   }
 
@@ -123,6 +144,23 @@ export default function SlidePage() {
             value={label}
             onChange={(e) => setLabel(e.target.value)}
           />
+
+          <div className="space-y-2 rounded-lg border p-3">
+            <div className="flex items-center justify-between">
+              <Label>Atur jam tayang manual</Label>
+              <Switch checked={scheduleEnabled} onCheckedChange={setScheduleEnabled} />
+            </div>
+            {scheduleEnabled ? (
+              <div className="flex items-center gap-2">
+                <Input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} className="w-32" />
+                <span className="text-sm text-muted-foreground">sampai</span>
+                <Input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} className="w-32" />
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">Tidak diatur — slide tampil kapan saja selama aktif.</p>
+            )}
+          </div>
+
           <Button onClick={handleAdd} disabled={submitting || !mediaUrl.trim()}>
             Tambah
           </Button>
@@ -133,26 +171,55 @@ export default function SlidePage() {
         {items.length === 0 && <p className="text-sm text-muted-foreground">Belum ada slide.</p>}
         {items.map((item) => (
           <Card key={item.id}>
-            <CardContent className="flex items-center gap-3 py-4">
-              {item.mediaType === 'video' ? (
-                <video src={item.mediaUrl} muted className="h-16 w-28 shrink-0 rounded-md object-cover" />
-              ) : (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={item.mediaUrl}
-                  alt={item.label || 'Slide'}
-                  className="h-16 w-28 shrink-0 rounded-md object-cover"
-                />
-              )}
-              <div className="flex-1">
-                <p className="text-sm">{item.label || <span className="text-muted-foreground">(tanpa label)</span>}</p>
-                <p className="text-xs text-muted-foreground">{item.mediaType === 'video' ? 'Video' : 'Gambar'}</p>
+            <CardContent className="space-y-3 py-4">
+              <div className="flex items-center gap-3">
+                {item.mediaType === 'video' ? (
+                  <video src={item.mediaUrl} muted className="h-16 w-28 shrink-0 rounded-md object-cover" />
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={item.mediaUrl}
+                    alt={item.label || 'Slide'}
+                    className="h-16 w-28 shrink-0 rounded-md object-cover"
+                  />
+                )}
+                <div className="flex-1">
+                  <p className="text-sm">{item.label || <span className="text-muted-foreground">(tanpa label)</span>}</p>
+                  <p className="text-xs text-muted-foreground">{item.mediaType === 'video' ? 'Video' : 'Gambar'}</p>
+                </div>
+                <div className="flex items-center gap-3 shrink-0">
+                  <Switch checked={item.active} onCheckedChange={() => toggleActive(item)} />
+                  <Button variant="ghost" size="icon" onClick={() => handleDelete(item.id)}>
+                    <Trash2 className="size-4 text-destructive" />
+                  </Button>
+                </div>
               </div>
-              <div className="flex items-center gap-3 shrink-0">
-                <Switch checked={item.active} onCheckedChange={() => toggleActive(item)} />
-                <Button variant="ghost" size="icon" onClick={() => handleDelete(item.id)}>
-                  <Trash2 className="size-4 text-destructive" />
-                </Button>
+
+              <div className="flex items-center gap-3 border-t pt-3">
+                <Label className="shrink-0 text-xs">Jam tayang manual</Label>
+                <Switch
+                  checked={item.scheduleEnabled}
+                  onCheckedChange={(v) => updateSchedule(item, { scheduleEnabled: v })}
+                />
+                {item.scheduleEnabled ? (
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="time"
+                      value={item.startTime}
+                      onChange={(e) => updateSchedule(item, { startTime: e.target.value })}
+                      className="w-32"
+                    />
+                    <span className="text-xs text-muted-foreground">sampai</span>
+                    <Input
+                      type="time"
+                      value={item.endTime}
+                      onChange={(e) => updateSchedule(item, { endTime: e.target.value })}
+                      className="w-32"
+                    />
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground">Tampil kapan saja selama aktif</p>
+                )}
               </div>
             </CardContent>
           </Card>

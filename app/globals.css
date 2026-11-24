@@ -152,3 +152,22 @@
     transform: rotate(3deg);
   }
 }
+
+/* Tema "Tema Lengkap" (10 tema) — lentera di bingkai mihrab Islami */
+.jm-lantern-glow {
+  animation: jm-glow-pulse 4s ease-in-out infinite;
+}
+@keyframes jm-glow-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jm-lantern-glow {
+    animation: none;
+  }
+}

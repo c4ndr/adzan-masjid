@@ -5,6 +5,7 @@ import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import type { AdzanSoundMode, DisplayLayout, DisplaySettings, PrayerName } from '@/lib/types';
 import { THEMES, DEFAULT_THEME_ID, CUSTOM_THEME_ID, LAYOUT_LABELS } from '@/lib/themes';
+import { THEME_TOKENS, THEME_CATEGORY_LABELS, type ThemeCategory } from '@/lib/theme-tokens';
 import { DEFAULT_ADZAN_BEEP_DATA_URI, PRAYER_SOUND_ORDER, defaultAdzanSoundByPrayer } from '@/lib/sound';
 import { PRAYER_LABELS } from '@/lib/prayer-times';
 import { Button } from '@/components/ui/button';
@@ -39,6 +40,7 @@ const EMPTY: DisplaySettings = {
   kepengurusanDisplayMode: 'slideshow',
   kajianEnabled: true,
   kajianDisplayMode: 'slideshow',
+  kasEnabled: true,
   fontScale: 1,
   prayerTimesScale: 1,
 };
@@ -124,6 +126,18 @@ export default function TampilanPage() {
     });
   }
 
+  function applyThemeToken(id: string) {
+    const token = THEME_TOKENS.find((t) => t.id === id);
+    if (!token) return;
+    setForm({
+      ...form,
+      themeId: id,
+      backgroundColor: token.bg,
+      accentColor: token.accent,
+      layoutStyle: 'themed',
+    });
+  }
+
   function previewSound(url: string) {
     const audio = new Audio(url || DEFAULT_ADZAN_BEEP_DATA_URI);
     audio.play().catch(() => toast.error('Gagal memutar suara'));
@@ -202,6 +216,45 @@ export default function TampilanPage() {
               </Select>
             </div>
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Tema Lengkap (10 Tema)</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <p className="text-xs text-muted-foreground">
+            Paket tema siap pakai dengan 3 layar (Utama, Hitung Mundur Iqamah, Mode Media Penuh) sekaligus.
+            Pilih salah satu di bawah — beda dari &quot;Tema&quot; lama di atas yang cuma atur warna &amp; layout satu-satu.
+          </p>
+          {(Object.keys(THEME_CATEGORY_LABELS) as ThemeCategory[]).map((cat) => (
+            <div key={cat} className="space-y-2">
+              <Label>{THEME_CATEGORY_LABELS[cat]}</Label>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {THEME_TOKENS.filter((t) => t.category === cat).map((t) => {
+                  const active = form.layoutStyle === 'themed' && form.themeId === t.id;
+                  const shortLabel = t.label.replace(`${THEME_CATEGORY_LABELS[cat]} · `, '');
+                  return (
+                    <button
+                      type="button"
+                      key={t.id}
+                      onClick={() => applyThemeToken(t.id)}
+                      className={`flex items-center gap-2 rounded-lg border p-2 text-left text-xs transition-colors ${
+                        active ? 'border-primary ring-2 ring-primary/40' : 'border-input hover:bg-accent'
+                      }`}
+                    >
+                      <span className="flex h-7 w-7 shrink-0 overflow-hidden rounded-md border border-black/10">
+                        <span style={{ background: t.bg, width: '50%', height: '100%' }} />
+                        <span style={{ background: t.accent, width: '50%', height: '100%' }} />
+                      </span>
+                      <span className="min-w-0 truncate">{shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </CardContent>
       </Card>
 
@@ -377,13 +430,17 @@ export default function TampilanPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Kepengurusan &amp; Jadwal Kajian</CardTitle>
+          <CardTitle className="text-base">Kepengurusan, Jadwal Kajian &amp; Kas</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-xs text-muted-foreground">
             Pilih apakah tiap konten ditampilkan sama sekali, dan kalau ya, apakah ikut bergilir di Slide
             atau dipatenkan tampil kecil permanen di pojok layar seperti QRIS.
           </p>
+          <div className="flex items-center justify-between">
+            <Label>Tampilkan Kas Masjid (saldo &amp; mutasi)</Label>
+            <Switch checked={form.kasEnabled} onCheckedChange={(v) => setForm({ ...form, kasEnabled: v })} />
+          </div>
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <Label>Tampilkan Kepengurusan Masjid</Label>

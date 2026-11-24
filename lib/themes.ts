@@ -21,4 +21,5 @@ export const LAYOUT_LABELS: Record<DisplayLayout, string> = {
   card: 'Kartu',
   card2: 'Kartu Megah',
   paper: 'Kertas Pastel',
+  themed: 'Tema Lengkap (10 Tema)',
 };
