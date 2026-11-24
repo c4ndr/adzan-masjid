@@ -3,12 +3,14 @@
 import { Fredoka } from 'next/font/google';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { doc, onSnapshot, collection, query, orderBy } from 'firebase/firestore';
+import { Landmark } from 'lucide-react';
 import { db } from '@/lib/firebase';
 import type {
   MosqueConfig,
   DisplaySettings,
   DisplayLayout,
   Announcement,
+  ContentCategory,
   Hadits,
   KasEntry,
   PetugasJumat,
@@ -16,7 +18,7 @@ import type {
   PengurusMasjid,
   JadwalKajian,
 } from '@/lib/types';
-import { DAYS_OF_WEEK } from '@/lib/types';
+import { DAYS_OF_WEEK, CONTENT_CATEGORY_ORDER, CONTENT_CATEGORY_LABELS } from '@/lib/types';
 import {
   fetchPrayerTimes,
   timeStringToDate,
@@ -34,6 +36,7 @@ import { useStageScale } from '@/lib/use-stage-scale';
 import { getThemeToken } from '@/lib/theme-tokens';
 import { isSlideScheduledNow } from '@/lib/slide-schedule';
 import { ThemedStage } from '@/components/display/themed-stage';
+import { MediaSlide } from '@/components/display/media-slide';
 
 const fredoka = Fredoka({ subsets: ['latin'], weight: ['400', '500', '600', '700'] });
 
@@ -58,6 +61,8 @@ const SLIDE_DISPLAY_SEC = 12;
 const PENGURUS_DISPLAY_SEC = 15;
 const KAJIAN_DISPLAY_SEC = 15;
 const VIDEO_MAX_DISPLAY_SEC = 180;
+const HADITS_CATEGORY_DISPLAY_SEC = 20;
+const SPLASH_MAX_WAIT_MS = 8000;
 
 const DEFAULT_SETTINGS: DisplaySettings = {
   backgroundType: 'color',
@@ -521,7 +526,7 @@ function PaperStage({
                   className="self-start font-semibold tabular-nums"
                   style={{ background: '#F2CF95', color: '#2F4A6B', borderRadius: 22, padding: '6px 30px', fontSize: 92, lineHeight: 1.1 }}
                 >
-                  −{countdown}
+                  {countdown}
                 </div>
                 {nextEvent?.type === 'adzan' && (
                   <div className="font-medium" style={{ fontSize: 24, color: '#C9E2E3' }}>
@@ -587,39 +592,41 @@ function PaperStage({
 
 interface ActiveStageOverlayProps {
   activeStage: StageItem | null;
+  upcomingSlide: Slide | null;
   stageItemsCount: number;
   pengurus: PengurusMasjid[];
   kajian: JadwalKajian[];
   accentColor: string;
+  fallbackLogoUrl: string | null;
+  mosqueName: string;
   onAdvance: () => void;
 }
 
-function ActiveStageOverlay({ activeStage, stageItemsCount, pengurus, kajian, accentColor, onAdvance }: ActiveStageOverlayProps) {
+function ActiveStageOverlay({
+  activeStage,
+  upcomingSlide,
+  stageItemsCount,
+  pengurus,
+  kajian,
+  accentColor,
+  fallbackLogoUrl,
+  mosqueName,
+  onAdvance,
+}: ActiveStageOverlayProps) {
   if (!activeStage) return null;
 
   if (activeStage.kind === 'slide') {
     return (
-      <div className="absolute inset-0 z-10 flex items-center justify-center bg-black">
-        {activeStage.slide.mediaType === 'video' ? (
-          <video
-            key={activeStage.slide.id}
-            src={activeStage.slide.mediaUrl}
-            className="h-full w-full object-cover"
-            autoPlay
-            muted
-            loop={stageItemsCount <= 1}
-            playsInline
-            onEnded={stageItemsCount > 1 ? onAdvance : undefined}
-            onError={onAdvance}
-          />
-        ) : (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={activeStage.slide.mediaUrl}
-            alt={activeStage.slide.label || 'Slide'}
-            className="h-full w-full object-contain"
-          />
-        )}
+      <div className="absolute inset-0 z-10">
+        <MediaSlide
+          slide={activeStage.slide}
+          upcomingSlide={upcomingSlide}
+          stageItemsCount={stageItemsCount}
+          onAdvance={onAdvance}
+          fallbackLogoUrl={fallbackLogoUrl}
+          mosqueName={mosqueName}
+          imageFit="contain"
+        />
       </div>
     );
   }
@@ -807,7 +814,7 @@ function BottomBar({ layoutStyle, settings, timings, iqomahTimes, nextEvent, cou
             >
               <p className="text-[2.2rem] font-semibold uppercase tracking-wide opacity-70">{label}</p>
               <p className="font-mono text-[3.375rem] font-bold">{timings[key]}</p>
-              {isNext && <p className="text-[2.2rem] font-medium opacity-80">-{countdown}</p>}
+              {isNext && <p className="text-[2.2rem] font-medium opacity-80">{countdown}</p>}
             </div>
           );
         })}
@@ -834,7 +841,7 @@ function BottomBar({ layoutStyle, settings, timings, iqomahTimes, nextEvent, cou
             >
               <p className="text-sm font-semibold uppercase tracking-wide opacity-70">{label}</p>
               <p className="font-mono text-2xl font-bold">{timings![key]}</p>
-              {isNext && <p className="text-xs font-medium opacity-80">-{countdown}</p>}
+              {isNext && <p className="text-xs font-medium opacity-80">{countdown}</p>}
             </div>
           );
         })}
@@ -906,6 +913,23 @@ function BottomBar({ layoutStyle, settings, timings, iqomahTimes, nextEvent, cou
   );
 }
 
+// Tampil saat TV baru dinyalakan/direfresh, sampai data masjid, settings, dan font self-hosted
+// selesai dimuat — supaya tidak kelihatan layar polos/kosong sesaat sebelum tampilan utama siap.
+function SplashScreen({ logoUrl, mosqueName }: { logoUrl: string | null; mosqueName: string }) {
+  return (
+    <div className="flex h-screen w-screen flex-col items-center justify-center gap-5 bg-slate-950 text-white">
+      {logoUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={logoUrl} alt={mosqueName || 'Logo Masjid'} className="h-40 w-40 animate-pulse object-contain" />
+      ) : (
+        <Landmark className="size-24 animate-pulse text-white/70" />
+      )}
+      <p className="text-2xl font-medium text-white/90">{mosqueName || 'Adzan Masjid'}</p>
+      <p className="text-sm text-white/50">Memuat tampilan...</p>
+    </div>
+  );
+}
+
 export default function DisplayPage() {
   const now = useNow();
   const [mosque, setMosque] = useState<MosqueConfig | null>(null);
@@ -923,7 +947,13 @@ export default function DisplayPage() {
   const [bgIndex, setBgIndex] = useState(0);
   const [overlayHadits, setOverlayHadits] = useState<Hadits | null>(null);
   const [activeStage, setActiveStage] = useState<StageItem | null>(null);
+  const [stageIndex, setStageIndex] = useState(0);
+  const [haditsCategoryIndex, setHaditsCategoryIndex] = useState(0);
   const [showSilentNotice, setShowSilentNotice] = useState(false);
+  const [mosqueLoaded, setMosqueLoaded] = useState(false);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [fontsReady, setFontsReady] = useState(false);
+  const [splashTimedOut, setSplashTimedOut] = useState(false);
 
   const firedRef = useRef<Set<string>>(new Set());
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -951,6 +981,7 @@ export default function DisplayPage() {
   useEffect(() => {
     const unsub = onSnapshot(doc(db, 'mosque', 'config'), (snap) => {
       if (snap.exists()) setMosque(snap.data() as MosqueConfig);
+      setMosqueLoaded(true);
     });
     return unsub;
   }, []);
@@ -958,8 +989,37 @@ export default function DisplayPage() {
   useEffect(() => {
     const unsub = onSnapshot(doc(db, 'settings', 'display'), (snap) => {
       if (snap.exists()) setSettings({ ...DEFAULT_SETTINGS, ...(snap.data() as Partial<DisplaySettings>) });
+      setSettingsLoaded(true);
     });
     return unsub;
+  }, []);
+
+  // Layar pembuka (lihat SplashScreen) nunggu sinyal "siap" ini — font self-hosted next/font biasanya
+  // cepat, tapi document.fonts.ready masih bisa butuh waktu di WebView TV yang lebih lemah.
+  useEffect(() => {
+    if (typeof document === 'undefined' || !document.fonts) {
+      const id = setTimeout(() => setFontsReady(true), 0);
+      return () => clearTimeout(id);
+    }
+    let done = false;
+    document.fonts.ready
+      .then(() => {
+        if (!done) {
+          done = true;
+          setFontsReady(true);
+        }
+      })
+      .catch(() => setFontsReady(true));
+    return () => {
+      done = true;
+    };
+  }, []);
+
+  // Jaring pengaman: jangan sampai layar pembuka nyangkut selamanya kalau ada data yang
+  // belum/tidak pernah diisi (misal mosque config baru dibuat tapi koordinat belum diisi).
+  useEffect(() => {
+    const t = setTimeout(() => setSplashTimedOut(true), SPLASH_MAX_WAIT_MS);
+    return () => clearTimeout(t);
   }, []);
 
   useEffect(() => {
@@ -974,7 +1034,10 @@ export default function DisplayPage() {
   useEffect(() => {
     const q = query(collection(db, 'hadits'), orderBy('order', 'asc'));
     const unsub = onSnapshot(q, (snap) => {
-      const all = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Hadits);
+      const all = snap.docs.map((d) => {
+        const data = d.data() as Partial<Hadits>;
+        return { id: d.id, ...data, category: data.category ?? 'hadits' } as Hadits;
+      });
       setHadits(all.filter((h) => h.active));
     });
     return unsub;
@@ -1074,9 +1137,11 @@ export default function DisplayPage() {
 
     function showNext() {
       if (cancelled) return;
-      const item = stageItems[stageCycleRef.current % stageItems.length];
+      const idx = stageCycleRef.current % stageItems.length;
       stageCycleRef.current += 1;
+      const item = stageItems[idx];
       setActiveStage(item);
+      setStageIndex(idx);
 
       if (item.kind === 'slide' && item.slide.mediaType === 'video') {
         if (stageItems.length > 1) {
@@ -1246,10 +1311,41 @@ export default function DisplayPage() {
   const themedMarqueeDurationSec = Math.max(20, themedTickerText.length * 0.15);
 
   // Kartu Hadits tema "Tema Lengkap" dibuat running text font besar (bukan kutipan statis kecil) —
-  // supaya tetap terbaca dari jarak jauh/TV dipasang tinggi, dan semua hadits aktif ikut bergulir.
+  // supaya tetap terbaca dari jarak jauh/TV dipasang tinggi. Kontennya digilir PER KATEGORI
+  // (Hadits/Doa/Niat/Pengumuman) biar label kartu selalu sesuai isi yang sedang tampil, bukan
+  // dicampur jadi satu teks panjang dengan label "Hadits" yang bisa salah kalau isinya ternyata Doa.
+  const haditsByCategory = useMemo(() => {
+    const groups: Record<ContentCategory, Hadits[]> = { hadits: [], doa: [], niat: [], pengumuman: [] };
+    for (const h of hadits) groups[h.category].push(h);
+    return groups;
+  }, [hadits]);
+
+  const nonEmptyHaditsCategories = useMemo(
+    () => CONTENT_CATEGORY_ORDER.filter((c) => haditsByCategory[c].length > 0),
+    [haditsByCategory]
+  );
+
+  useEffect(() => {
+    if (nonEmptyHaditsCategories.length <= 1) return;
+    const id = setInterval(
+      () => setHaditsCategoryIndex((i) => i + 1),
+      HADITS_CATEGORY_DISPLAY_SEC * 1000
+    );
+    return () => clearInterval(id);
+  }, [nonEmptyHaditsCategories.length]);
+
+  const activeHaditsCategory: ContentCategory =
+    nonEmptyHaditsCategories.length > 0
+      ? nonEmptyHaditsCategories[haditsCategoryIndex % nonEmptyHaditsCategories.length]
+      : 'hadits';
+  const hadisTickerLabel = CONTENT_CATEGORY_LABELS[activeHaditsCategory];
+
   const hadisTickerText = useMemo(
-    () => hadits.map((h) => h.text + (h.source ? ` — ${h.source}` : '')).join('     •     '),
-    [hadits]
+    () =>
+      haditsByCategory[activeHaditsCategory]
+        .map((h) => h.text + (h.source ? ` — ${h.source}` : ''))
+        .join('     •     '),
+    [haditsByCategory, activeHaditsCategory]
   );
   const hadisTickerDurationSec = Math.max(20, hadisTickerText.length * 0.15);
 
@@ -1258,6 +1354,13 @@ export default function DisplayPage() {
   const currentSlide = activeStage?.kind === 'slide' ? activeStage.slide : visibleSlides[0] ?? null;
   const slideIndex =
     activeStage?.kind === 'slide' ? Math.max(0, visibleSlides.findIndex((s) => s.id === activeStage.slide.id)) : 0;
+
+  // Media berikutnya di rotasi — disiapkan/dibuffer dari sekarang (lihat MediaSlide) supaya panel
+  // media tidak pernah terlihat kosong/macet pas giliran berganti.
+  const upcomingStage = stageItems.length > 1 ? stageItems[(stageIndex + 1) % stageItems.length] : null;
+  const upcomingSlide = upcomingStage?.kind === 'slide' ? upcomingStage.slide : null;
+  const fallbackLogoUrl = mosque?.logoUrl || null;
+  const mosqueName = mosque?.name || '';
 
   const iqomahDelays = mosque?.iqomahDelays ?? DEFAULT_IQOMAH_DELAYS;
 
@@ -1406,7 +1509,13 @@ export default function DisplayPage() {
         }
       : { backgroundColor: settings.backgroundColor };
 
-  if (!now) return <div className="h-screen w-screen" style={bgStyle} />;
+  if (!now) return <SplashScreen logoUrl={fallbackLogoUrl} mosqueName={mosqueName} />;
+
+  const hasCoords = !!(mosque && mosque.latitude && mosque.longitude);
+  const showSplash =
+    !splashTimedOut && (!mosqueLoaded || !settingsLoaded || !fontsReady || (hasCoords && !timings));
+
+  if (showSplash) return <SplashScreen logoUrl={fallbackLogoUrl} mosqueName={mosqueName} />;
 
   const isPaper = settings.layoutStyle === 'paper';
   const themedScreen: 'utama' | 'iqomah' = nextEvent?.type === 'iqomah' ? 'iqomah' : 'utama';
@@ -1474,15 +1583,18 @@ export default function DisplayPage() {
             mainProgress={mainProgress}
             iqomahProgress={iqomahProgress}
             hadisText={hadisTickerText}
+            hadisLabel={hadisTickerLabel}
             hadisDurationSec={hadisTickerDurationSec}
             infoRows={themedInfoRows}
             currentSlide={currentSlide}
+            upcomingSlide={upcomingSlide}
             slideIndex={slideIndex}
             slideCount={visibleSlides.length}
             tickerText={themedTickerText}
             marqueeDurationSec={themedMarqueeDurationSec}
             stageItemsCount={stageItems.length}
             onAdvance={() => stageAdvanceRef.current()}
+            fallbackLogoUrl={fallbackLogoUrl}
           />
         ) : (
           !activeStage &&
@@ -1498,10 +1610,13 @@ export default function DisplayPage() {
         {(!isThemed || activeStage?.kind !== 'slide') && (
           <ActiveStageOverlay
             activeStage={activeStage}
+            upcomingSlide={upcomingSlide}
             stageItemsCount={stageItems.length}
             pengurus={pengurus}
             kajian={kajian}
             accentColor={settings.accentColor}
+            fallbackLogoUrl={fallbackLogoUrl}
+            mosqueName={mosqueName}
             onAdvance={() => stageAdvanceRef.current()}
           />
         )}

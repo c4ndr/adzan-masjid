@@ -6,6 +6,7 @@ import { PRAYER_LABELS, formatHijriDate, type PrayerTimes, type HijriDate } from
 import { getThemeToken, isIslamiTheme, MEDIA_OVERLAY_BG, DOT_INACTIVE, type ThemeToken } from '@/lib/theme-tokens';
 import { BingkaiMihrab, IslamiBackgroundPattern } from './mihrab';
 import { useStageFillScale } from '@/lib/use-stage-scale';
+import { MediaSlide } from './media-slide';
 
 const plusJakarta = Plus_Jakarta_Sans({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800'] });
 const outfit = Outfit({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800'] });
@@ -144,7 +145,7 @@ function ClockCard({
         <p style={{ fontSize: 22, color: token.muted }}>
           Menuju <span style={{ fontWeight: 700, color: token.text }}>{nextLabel}</span> · {nextTime}
         </p>
-        <p style={{ fontSize: 40, fontWeight: 700, color: token.accent }}>−{countdown}</p>
+        <p style={{ fontSize: 40, fontWeight: 700, color: token.accent }}>{countdown}</p>
       </div>
       <div style={{ marginTop: 14, height: 8, borderRadius: 8, background: token.line, overflow: 'hidden' }}>
         <div
@@ -226,9 +227,10 @@ function InfoCard({ token, rows }: Common & { rows: { label: string; value: stri
   );
 }
 
-function AyatCard({ token, text, durationSec }: Common & { text: string; durationSec: number }) {
+function AyatCard({ token, text, label, durationSec }: Common & { text: string; label: string; durationSec: number }) {
   // Dibuat running text font besar (bukan kutipan statis kecil) — ini konten penting yang harus
-  // tetap terbaca walau TV dipasang tinggi/jauh dari jamaah.
+  // tetap terbaca walau TV dipasang tinggi/jauh dari jamaah. Label ikut kategori konten yang
+  // sedang digilir (Hadits/Doa/Niat/Pengumuman) — lihat hadisLabel di app/display/page.tsx.
   return (
     <div
       style={{
@@ -255,7 +257,7 @@ function AyatCard({ token, text, durationSec }: Common & { text: string; duratio
           padding: '0 28px',
         }}
       >
-        Hadits
+        {label}
       </div>
       <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', overflow: 'hidden' }}>
         {text && (
@@ -282,11 +284,23 @@ function MediaBox({
   token,
   islami,
   slide,
+  upcomingSlide,
   dotCount,
   activeDot,
   stageItemsCount,
   onAdvance,
-}: Common & { slide: Slide | null; dotCount: number; activeDot: number; stageItemsCount: number; onAdvance: () => void }) {
+  fallbackLogoUrl,
+  mosqueName,
+}: Common & {
+  slide: Slide | null;
+  upcomingSlide: Slide | null;
+  dotCount: number;
+  activeDot: number;
+  stageItemsCount: number;
+  onAdvance: () => void;
+  fallbackLogoUrl: string | null;
+  mosqueName: string;
+}) {
   const w = 1166;
   const h = 656;
   return (
@@ -303,23 +317,15 @@ function MediaBox({
     >
       {/* Video/gambar SELALU dibatasi di dalam kotak media ini (tidak pernah full-screen) —
           rotasi antar-slide tetap jalan lewat onAdvance, sama seperti tema lain. */}
-      {slide &&
-        (slide.mediaType === 'video' ? (
-          <video
-            key={slide.id}
-            src={slide.mediaUrl}
-            className="h-full w-full object-cover"
-            autoPlay
-            muted
-            loop={stageItemsCount <= 1}
-            playsInline
-            onEnded={stageItemsCount > 1 ? onAdvance : undefined}
-            onError={onAdvance}
-          />
-        ) : (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={slide.mediaUrl} alt={slide.label || 'Media'} className="h-full w-full object-cover" />
-        ))}
+      <MediaSlide
+        slide={slide}
+        upcomingSlide={upcomingSlide}
+        stageItemsCount={stageItemsCount}
+        onAdvance={onAdvance}
+        fallbackLogoUrl={fallbackLogoUrl}
+        mosqueName={mosqueName}
+        imageFit="cover"
+      />
 
       {slide?.label && (
         <div
@@ -512,12 +518,15 @@ interface UtamaScreenProps extends Common {
   mainProgress: number;
   infoRows: { label: string; value: string; note?: string }[];
   hadisText: string;
+  hadisLabel: string;
   hadisDurationSec: number;
   currentSlide: Slide | null;
+  upcomingSlide: Slide | null;
   slideIndex: number;
   slideCount: number;
   stageItemsCount: number;
   onAdvance: () => void;
+  fallbackLogoUrl: string | null;
   tickerText: string;
   marqueeDurationSec: number;
 }
@@ -537,12 +546,15 @@ function UtamaScreen(props: UtamaScreenProps) {
     mainProgress,
     infoRows,
     hadisText,
+    hadisLabel,
     hadisDurationSec,
     currentSlide,
+    upcomingSlide,
     slideIndex,
     slideCount,
     stageItemsCount,
     onAdvance,
+    fallbackLogoUrl,
     tickerText,
     marqueeDurationSec,
   } = props;
@@ -554,16 +566,19 @@ function UtamaScreen(props: UtamaScreenProps) {
         <div style={{ width: 618, display: 'flex', flexDirection: 'column', gap: 16 }}>
           <ClockCard token={token} islami={islami} now={now} nextLabel={nextLabel} nextTime={nextTimeStr} countdown={countdown} progress={mainProgress} />
           <InfoCard token={token} islami={islami} rows={infoRows} />
-          <AyatCard token={token} islami={islami} text={hadisText} durationSec={hadisDurationSec} />
+          <AyatCard token={token} islami={islami} text={hadisText} label={hadisLabel} durationSec={hadisDurationSec} />
         </div>
         <MediaBox
           token={token}
           islami={islami}
           slide={currentSlide}
+          upcomingSlide={upcomingSlide}
           dotCount={slideCount}
           activeDot={slideIndex}
           stageItemsCount={stageItemsCount}
           onAdvance={onAdvance}
+          fallbackLogoUrl={fallbackLogoUrl}
+          mosqueName={mosque?.name || ''}
         />
       </div>
 
@@ -764,15 +779,18 @@ export interface ThemedStageProps {
   mainProgress: number;
   iqomahProgress: number;
   hadisText: string;
+  hadisLabel: string;
   hadisDurationSec: number;
   infoRows: { label: string; value: string; note?: string }[];
   currentSlide: Slide | null;
+  upcomingSlide: Slide | null;
   slideIndex: number;
   slideCount: number;
   tickerText: string;
   marqueeDurationSec: number;
   stageItemsCount: number;
   onAdvance: () => void;
+  fallbackLogoUrl: string | null;
 }
 
 export function ThemedStage(props: ThemedStageProps) {
@@ -815,12 +833,15 @@ export function ThemedStage(props: ThemedStageProps) {
           mainProgress={props.mainProgress}
           infoRows={props.infoRows}
           hadisText={props.hadisText}
+          hadisLabel={props.hadisLabel}
           hadisDurationSec={props.hadisDurationSec}
           currentSlide={props.currentSlide}
+          upcomingSlide={props.upcomingSlide}
           slideIndex={props.slideIndex}
           slideCount={props.slideCount}
           stageItemsCount={props.stageItemsCount}
           onAdvance={props.onAdvance}
+          fallbackLogoUrl={props.fallbackLogoUrl}
           tickerText={props.tickerText}
           marqueeDurationSec={props.marqueeDurationSec}
         />
