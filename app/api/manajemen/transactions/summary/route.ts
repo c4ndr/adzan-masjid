@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getCurrentUser } from '@/lib/manajemen/session';
 import { requireAction } from '@/lib/manajemen/guard';
+import { utcDateOnly } from '@/lib/manajemen/date-utils';
 
 // Dipakai kartu "Saldo awal bulan / Pemasukan / Pengeluaran / Saldo akhir" (6.2) — saldo
 // awal = Σ approved SEBELUM bulan terpilih, pemasukan/pengeluaran = Σ approved DI DALAM
@@ -21,8 +22,10 @@ export async function GET(req: NextRequest) {
   const fundFilter = fundIdParam ? { fundId: BigInt(fundIdParam) } : {};
 
   const [y, m] = month.split('-').map(Number);
-  const monthStart = new Date(y, m - 1, 1);
-  const monthEnd = new Date(y, m, 1);
+  // utcDateOnly — bukan `new Date(y,m,d)` lokal — supaya batas tanggal ini tidak mundur
+  // satu hari saat dibandingkan ke kolom DATE di MySQL (server ini WIB/UTC+7).
+  const monthStart = utcDateOnly(y, m - 1, 1);
+  const monthEnd = utcDateOnly(y, m, 1);
 
   const [openingIn, openingOut, periodIn, periodOut] = await Promise.all([
     prisma.transaction.aggregate({

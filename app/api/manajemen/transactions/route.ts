@@ -5,6 +5,7 @@ import { requireAction } from '@/lib/manajemen/guard';
 import { roleCanSeeAttachments } from '@/lib/manajemen/rbac';
 import { recordTransaction } from '@/lib/manajemen/finance';
 import { getClientIp } from '@/lib/manajemen/request-ip';
+import { utcDateOnly } from '@/lib/manajemen/date-utils';
 
 function serializeTx(t: {
   id: bigint;
@@ -55,7 +56,7 @@ export async function GET(req: NextRequest) {
   if (fundId) where.fundId = BigInt(fundId);
   if (month) {
     const [y, m] = month.split('-').map(Number);
-    where.trxDate = { gte: new Date(y, m - 1, 1), lt: new Date(y, m, 1) };
+    where.trxDate = { gte: utcDateOnly(y, m - 1, 1), lt: utcDateOnly(y, m, 1) };
   }
 
   const transactions = await prisma.transaction.findMany({

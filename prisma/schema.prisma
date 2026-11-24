@@ -1,4 +1,4 @@
-// Skema Tahap 1 (Fondasi) + Tahap 2 (Keuangan) PRD ZasaQu Masjid.
+// Skema Tahap 1 (Fondasi) + Tahap 2 (Keuangan) + Tahap 3 (Dashboard & Laporan) PRD ZasaQu Masjid.
 // Tabel lain (programs, assets, duty_schedules, dst) ditambah di migrasi tahap berikutnya.
 
 generator client {
@@ -47,6 +47,7 @@ model Mosque {
   categories Category[]
   transactions Transaction[]
   transactionAttachments TransactionAttachment[]
+  reportLinks ReportLink[]
 
   @@map("mosques")
 }
@@ -70,6 +71,7 @@ model User {
   createdTransactions  Transaction[] @relation("TransactionCreatedBy")
   approvedTransactions Transaction[] @relation("TransactionApprovedBy")
   uploadedAttachments  TransactionAttachment[]
+  reportLinks          ReportLink[]
 
   @@map("users")
 }
@@ -175,6 +177,7 @@ model Fund {
 
   mosque       Mosque        @relation(fields: [mosqueId], references: [id])
   transactions Transaction[]
+  reportLinks  ReportLink[]
 
   @@index([mosqueId])
   @@map("funds")
@@ -256,4 +259,33 @@ model TransactionAttachment {
 
   @@index([transactionId])
   @@map("transaction_attachments")
+}
+
+enum ReportType {
+  friday
+  monthly
+  yearly
+}
+
+// Bukan di daftar tabel PRD bagian 5 — implementasi BR-22 (tautan laporan yang dibagikan
+// pakai token acak, kedaluwarsa 30 hari). Disimpan (bukan cuma HMAC+timestamp seperti
+// signed-url bukti transaksi) karena 30 hari terlalu lama buat dipercaya ke client-side
+// expiry saja, dan ini juga bikin tautan bisa dicabut manual kalau perlu nanti.
+model ReportLink {
+  id          BigInt     @id @default(autoincrement())
+  mosqueId    BigInt     @map("mosque_id")
+  tokenHash   String     @unique @map("token_hash")
+  reportType  ReportType @map("report_type")
+  periodStart DateTime   @map("period_start") @db.Date
+  periodEnd   DateTime   @map("period_end") @db.Date
+  fundId      BigInt?    @map("fund_id")
+  createdBy   BigInt     @map("created_by")
+  expiresAt   DateTime   @map("expires_at")
+  createdAt   DateTime   @default(now()) @map("created_at")
+
+  mosque  Mosque @relation(fields: [mosqueId], references: [id])
+  fund    Fund?  @relation(fields: [fundId], references: [id])
+  creator User   @relation(fields: [createdBy], references: [id])
+
+  @@map("report_links")
 }

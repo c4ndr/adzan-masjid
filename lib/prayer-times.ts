@@ -71,6 +71,19 @@ export async function fetchPrayerTimes(
   };
 }
 
+// Beda dari fetchPrayerTimes (butuh lat/lng masjid) — ini cuma konversi kalender Masehi->Hijriah
+// polos, dipakai Dashboard /manajemen yang tidak perlu/punya koordinat masjid.
+export async function fetchHijriDate(date = new Date()): Promise<HijriDate> {
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const year = date.getFullYear();
+  const res = await fetch(`https://api.aladhan.com/v1/gToH/${day}-${month}-${year}`);
+  if (!res.ok) throw new Error(`Aladhan API error: ${res.status}`);
+  const json = await res.json();
+  const hijri = json.data.hijri;
+  return { day: parseInt(hijri.day, 10), month: hijri.month.number, year: parseInt(hijri.year, 10) };
+}
+
 export function timeStringToDate(hhmm: string, base = new Date()): Date {
   const [h, m] = hhmm.split(':').map(Number);
   const d = new Date(base);

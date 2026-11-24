@@ -4,16 +4,18 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Suspense, useEffect } from 'react';
 import Link from 'next/link';
 import { Plus_Jakarta_Sans } from 'next/font/google';
-import { Users, Landmark, LogOut, Wallet } from 'lucide-react';
+import { Users, Landmark, LogOut, Wallet, LayoutDashboard, FileText } from 'lucide-react';
 import { ManajemenAuthProvider, useManajemenAuth } from '@/lib/manajemen/auth-context';
 import { Button } from '@/components/ui/button';
 
 const plusJakarta = Plus_Jakarta_Sans({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800'] });
 
-// Menu cuma yang sudah dibangun (Tahap 1 & 2) — sisanya (Dashboard, Program, dst)
+// Menu cuma yang sudah dibangun (Tahap 1-3) — sisanya (Program, Aset, dst)
 // ditambah tahap demi tahap, bukan ditampilkan sebagai tautan rusak dari sekarang.
 const NAV = [
+  { href: '/manajemen', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/manajemen/keuangan', label: 'Keuangan & Pos Dana', icon: Wallet },
+  { href: '/manajemen/laporan', label: 'Laporan', icon: FileText },
   { href: '/manajemen/pengurus', label: 'Pengurus & Akses', icon: Users },
   { href: '/manajemen/pengaturan', label: 'Pengaturan Masjid', icon: Landmark },
 ];
@@ -57,7 +59,8 @@ function Shell({ children }: { children: React.ReactNode }) {
         <nav className="flex flex-row gap-1 sm:mt-6 sm:flex-1 sm:flex-col">
           {NAV.map((item) => {
             const Icon = item.icon;
-            const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const active =
+              pathname === item.href || (item.href !== '/manajemen' && pathname.startsWith(`${item.href}/`));
             return (
               <Link
                 key={item.href}

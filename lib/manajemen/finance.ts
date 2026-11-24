@@ -1,7 +1,17 @@
 import { randomUUID } from 'crypto';
 import { prisma } from '@/lib/db';
 import { writeAuditLog } from '@/lib/manajemen/audit';
+import { utcDateOnly } from '@/lib/manajemen/date-utils';
 import type { MemberRole, TxDirection } from '@prisma/client';
+
+// "Hari ini" buat kolom DATE (trxDate) — pakai getter lokal buat nentuin tanggal kalendernya,
+// baru di-anchor ke UTC (lihat date-utils.ts) supaya aman dibandingkan/disimpan ke MySQL.
+// JANGAN pakai `new Date()` polos di sini: itu ikut jam saat ini, dan kalau dikirim ke kolom
+// DATE bisa mundur satu hari pas jam 00:00-06:59 WIB (selisih zona waktu server, UTC+7).
+function todayDateOnly(): Date {
+  const now = new Date();
+  return utcDateOnly(now.getFullYear(), now.getMonth(), now.getDate());
+}
 
 export function formatRupiah(amount: bigint): string {
   return `Rp ${amount.toLocaleString('id-ID')}`;
@@ -302,7 +312,7 @@ export async function correctTransaction(
         categoryId: koreksiCategory.id,
         direction: reverseDirection,
         amount: original.amount,
-        trxDate: new Date(),
+        trxDate: todayDateOnly(),
         description: `Koreksi transaksi #${original.id}: ${reason.trim()}`,
         status: 'approved',
         createdBy: actorUserId,
