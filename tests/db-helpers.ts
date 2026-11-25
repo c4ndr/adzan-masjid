@@ -14,6 +14,7 @@ export async function resetDb() {
   await prisma.assetHistory.deleteMany();
   await prisma.asset.deleteMany();
   await prisma.waqfDocument.deleteMany();
+  await prisma.dutySchedule.deleteMany();
   await prisma.passwordReset.deleteMany();
   await prisma.session.deleteMany();
   await prisma.member.deleteMany();

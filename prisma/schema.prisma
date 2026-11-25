@@ -1,6 +1,6 @@
 // Skema Tahap 1 (Fondasi) + Tahap 2 (Keuangan) + Tahap 3 (Dashboard & Laporan)
-// + Tahap 4 (Program) + Tahap 5 (Aset) PRD ZasaQu Masjid.
-// Tabel lain (duty_schedules, display_devices, dst) ditambah di migrasi tahap berikutnya.
+// + Tahap 4 (Program) + Tahap 5 (Aset) + Tahap 6 (Jadwal Petugas) PRD ZasaQu Masjid.
+// Tabel lain (display_devices, display_settings, dst) ditambah di migrasi tahap berikutnya.
 
 generator client {
   provider = "prisma-client-js"
@@ -53,6 +53,7 @@ model Mosque {
   assets    Asset[]
   assetHistories AssetHistory[]
   waqfDocuments  WaqfDocument[]
+  dutySchedules  DutySchedule[]
 
   @@map("mosques")
 }
@@ -408,4 +409,31 @@ model WaqfDocument {
 
   @@index([mosqueId])
   @@map("waqf_documents")
+}
+
+enum DutyType {
+  friday_khatib
+  imam
+  muadzin
+  study
+}
+
+// Tidak ada BR bernomor di PRD bagian 4 untuk tabel ini — CRUD sederhana saja (sama seperti
+// funds/categories di Tahap 2), tanpa aturan bisnis khusus.
+model DutySchedule {
+  id         BigInt   @id @default(autoincrement())
+  mosqueId   BigInt   @map("mosque_id")
+  type       DutyType
+  date       DateTime @db.Date
+  time       String?
+  personName String   @map("person_name")
+  title      String?
+  notes      String?  @db.Text
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  mosque Mosque @relation(fields: [mosqueId], references: [id])
+
+  @@index([mosqueId, date])
+  @@map("duty_schedules")
 }
