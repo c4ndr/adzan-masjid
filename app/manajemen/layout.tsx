@@ -4,17 +4,18 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Suspense, useEffect } from 'react';
 import Link from 'next/link';
 import { Plus_Jakarta_Sans } from 'next/font/google';
-import { Users, Landmark, LogOut, Wallet, LayoutDashboard, FileText } from 'lucide-react';
+import { Users, Landmark, LogOut, Wallet, LayoutDashboard, FileText, Target } from 'lucide-react';
 import { ManajemenAuthProvider, useManajemenAuth } from '@/lib/manajemen/auth-context';
 import { Button } from '@/components/ui/button';
 
 const plusJakarta = Plus_Jakarta_Sans({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800'] });
 
-// Menu cuma yang sudah dibangun (Tahap 1-3) — sisanya (Program, Aset, dst)
+// Menu cuma yang sudah dibangun (Tahap 1-4) — sisanya (Aset, Jadwal Petugas, dst)
 // ditambah tahap demi tahap, bukan ditampilkan sebagai tautan rusak dari sekarang.
 const NAV = [
   { href: '/manajemen', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/manajemen/keuangan', label: 'Keuangan & Pos Dana', icon: Wallet },
+  { href: '/manajemen/program', label: 'Program & Anggaran', icon: Target },
   { href: '/manajemen/laporan', label: 'Laporan', icon: FileText },
   { href: '/manajemen/pengurus', label: 'Pengurus & Akses', icon: Users },
   { href: '/manajemen/pengaturan', label: 'Pengaturan Masjid', icon: Landmark },

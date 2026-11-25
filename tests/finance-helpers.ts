@@ -25,3 +25,9 @@ export async function seedFundsAndCategories(mosqueId: bigint) {
 
   return { kasUmum, zakat, infaq, utilitas, transferOut, transferIn, koreksiOut, koreksiIn };
 }
+
+export async function makeProgram(mosqueId: bigint, fundId: bigint, budget: number) {
+  return prisma.program.create({
+    data: { mosqueId, fundId, name: 'Program Test', budget, startDate: new Date() },
+  });
+}

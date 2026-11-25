@@ -1,5 +1,6 @@
-// Skema Tahap 1 (Fondasi) + Tahap 2 (Keuangan) + Tahap 3 (Dashboard & Laporan) PRD ZasaQu Masjid.
-// Tabel lain (programs, assets, duty_schedules, dst) ditambah di migrasi tahap berikutnya.
+// Skema Tahap 1 (Fondasi) + Tahap 2 (Keuangan) + Tahap 3 (Dashboard & Laporan)
+// + Tahap 4 (Program) PRD ZasaQu Masjid.
+// Tabel lain (assets, duty_schedules, display_devices, dst) ditambah di migrasi tahap berikutnya.
 
 generator client {
   provider = "prisma-client-js"
@@ -48,6 +49,7 @@ model Mosque {
   transactions Transaction[]
   transactionAttachments TransactionAttachment[]
   reportLinks ReportLink[]
+  programs  Program[]
 
   @@map("mosques")
 }
@@ -178,6 +180,7 @@ model Fund {
   mosque       Mosque        @relation(fields: [mosqueId], references: [id])
   transactions Transaction[]
   reportLinks  ReportLink[]
+  programs     Program[]
 
   @@index([mosqueId])
   @@map("funds")
@@ -205,8 +208,6 @@ model Transaction {
   mosqueId  BigInt      @map("mosque_id")
   fundId    BigInt      @map("fund_id")
   categoryId BigInt     @map("category_id")
-  // Belum ada foreign key ke "programs" — tabel itu baru dibuat Tahap 4. Kolom id-nya
-  // disiapkan dari sekarang (sesuai bagian 5 PRD) supaya tidak perlu migrasi ubah struktur lagi.
   programId BigInt?     @map("program_id")
   direction TxDirection
   amount    BigInt
@@ -229,6 +230,7 @@ model Transaction {
   mosque   Mosque    @relation(fields: [mosqueId], references: [id])
   fund     Fund      @relation(fields: [fundId], references: [id])
   category Category  @relation(fields: [categoryId], references: [id])
+  program  Program?  @relation(fields: [programId], references: [id])
   creator  User      @relation("TransactionCreatedBy", fields: [createdBy], references: [id])
   approver User?     @relation("TransactionApprovedBy", fields: [approvedBy], references: [id])
 
@@ -240,7 +242,41 @@ model Transaction {
   @@index([mosqueId, fundId])
   @@index([mosqueId, status])
   @@index([transferGroupId])
+  @@index([programId])
   @@map("transactions")
+}
+
+enum ProgramStatus {
+  planning
+  running
+  routine
+  done
+  archived
+}
+
+// BR-30/BR-31. "Terkumpul" (penggalangan) dan "Realisasi" SELALU dihitung ulang dari
+// transaksi (seperti saldo pos dana), tidak disimpan sebagai angka yang bisa diedit.
+model Program {
+  id                BigInt        @id @default(autoincrement())
+  mosqueId          BigInt        @map("mosque_id")
+  name              String
+  description       String?       @db.Text
+  status            ProgramStatus @default(planning)
+  fundId            BigInt        @map("fund_id")
+  budget            BigInt
+  fundraisingTarget BigInt?       @map("fundraising_target")
+  picName           String?       @map("pic_name")
+  startDate         DateTime      @map("start_date") @db.Date
+  targetDate        DateTime?     @map("target_date") @db.Date
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
+
+  mosque       Mosque        @relation(fields: [mosqueId], references: [id])
+  fund         Fund          @relation(fields: [fundId], references: [id])
+  transactions Transaction[]
+
+  @@index([mosqueId])
+  @@map("programs")
 }
 
 model TransactionAttachment {

@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 
 interface Fund { id: string; name: string; isActive: boolean }
 interface Category { id: string; name: string; direction: 'in' | 'out' }
+interface ProgramOption { id: string; name: string; status: string }
 
 function todayStr() {
   return new Date().toISOString().slice(0, 10);
@@ -33,10 +34,12 @@ export default function CatatTransaksiPage() {
 
   const [funds, setFunds] = useState<Fund[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [programs, setPrograms] = useState<ProgramOption[]>([]);
   const [direction, setDirection] = useState<'in' | 'out'>('in');
   const [amountText, setAmountText] = useState('');
   const [fundId, setFundId] = useState('');
   const [categoryId, setCategoryId] = useState('');
+  const [programId, setProgramId] = useState('');
   const [trxDate, setTrxDate] = useState(todayStr());
   const [description, setDescription] = useState('');
   const [donorName, setDonorName] = useState('');
@@ -48,6 +51,9 @@ export default function CatatTransaksiPage() {
   useEffect(() => {
     if (!mosqueId) return;
     fetch(`/api/manajemen/funds?mosqueId=${mosqueId}`).then((r) => r.json()).then((d) => setFunds(d.funds ?? []));
+    // Program yang diarsipkan tidak ditawarkan di form ini — selain itu (termasuk yang sudah
+    // "Selesai") tetap boleh dipilih, karena realisasinya masih mungkin dicatat belakangan.
+    fetch(`/api/manajemen/programs?mosqueId=${mosqueId}`).then((r) => r.json()).then((d) => setPrograms(d.programs ?? []));
     fetch(`/api/manajemen/mosque?mosqueId=${mosqueId}`)
       .then((r) => r.json())
       .then((d) => setApprovalThreshold(d.mosque?.approvalThreshold ?? null))
@@ -93,6 +99,7 @@ export default function CatatTransaksiPage() {
           mosqueId,
           fundId,
           categoryId,
+          programId: programId || undefined,
           direction,
           amount,
           trxDate,
@@ -203,6 +210,19 @@ export default function CatatTransaksiPage() {
                 <SelectContent>
                   {categories.map((c) => (
                     <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Program (opsional)</Label>
+              <Select value={programId} onValueChange={(v) => setProgramId(v === '_none' ? '' : v ?? '')}>
+                <SelectTrigger className="w-full"><SelectValue placeholder="Tidak terkait program" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="_none">Tidak terkait program</SelectItem>
+                  {programs.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>

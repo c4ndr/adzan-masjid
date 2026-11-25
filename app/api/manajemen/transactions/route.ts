@@ -20,6 +20,7 @@ function serializeTx(t: {
   correctionOfId: bigint | null;
   fund: { id: bigint; name: string };
   category: { id: bigint; name: string };
+  program: { id: bigint; name: string } | null;
   _count?: { attachments: number };
 }) {
   return {
@@ -35,6 +36,7 @@ function serializeTx(t: {
     correctionOfId: t.correctionOfId?.toString() ?? null,
     fund: { id: t.fund.id.toString(), name: t.fund.name },
     category: { id: t.category.id.toString(), name: t.category.name },
+    program: t.program ? { id: t.program.id.toString(), name: t.program.name } : null,
     attachmentCount: t._count?.attachments ?? 0,
   };
 }
@@ -61,7 +63,7 @@ export async function GET(req: NextRequest) {
 
   const transactions = await prisma.transaction.findMany({
     where,
-    include: { fund: true, category: true, _count: { select: { attachments: true } } },
+    include: { fund: true, category: true, program: true, _count: { select: { attachments: true } } },
     orderBy: [{ trxDate: 'desc' }, { id: 'desc' }],
     take: 200,
   });
@@ -94,6 +96,7 @@ export async function POST(req: NextRequest) {
     mosqueId,
     fundId: BigInt(body.fundId),
     categoryId: BigInt(body.categoryId),
+    programId: body?.programId ? BigInt(body.programId) : null,
     direction,
     amount,
     trxDate,

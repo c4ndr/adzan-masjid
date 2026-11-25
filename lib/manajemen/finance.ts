@@ -96,6 +96,7 @@ export interface RecordTransactionInput {
   mosqueId: bigint;
   fundId: bigint;
   categoryId: bigint;
+  programId?: bigint | null;
   direction: TxDirection;
   amount: bigint;
   trxDate: Date;
@@ -124,6 +125,11 @@ export async function recordTransaction(input: RecordTransactionInput): Promise<
   const mosque = await prisma.mosque.findUnique({ where: { id: input.mosqueId } });
   if (!mosque) return { ok: false, error: 'Masjid tidak ditemukan' };
 
+  if (input.programId) {
+    const program = await prisma.program.findFirst({ where: { id: input.programId, mosqueId: input.mosqueId } });
+    if (!program) return { ok: false, error: 'Program tidak ditemukan' };
+  }
+
   // BR-03/BR-04
   let status: 'approved' | 'pending' = 'approved';
   if (input.direction === 'out') {
@@ -144,6 +150,7 @@ export async function recordTransaction(input: RecordTransactionInput): Promise<
       mosqueId: input.mosqueId,
       fundId: input.fundId,
       categoryId: input.categoryId,
+      programId: input.programId || null,
       direction: input.direction,
       amount: input.amount,
       trxDate: input.trxDate,
