@@ -53,6 +53,41 @@ const CARD_PRAYER_ORDER: { key: keyof PrayerTimes; label: string }[] = [
   { key: 'Isha', label: 'Isya' },
 ];
 
+// Bentuk minimal GET /api/display/feed (bagian 7 PRD Tahap 7) — cuma field yang benar-benar
+// dipakai di halaman ini (hadits/doa/niat/pengumuman, kartu Khatib/Kajian, ticker INFO).
+const TV_TOKEN_STORAGE_KEY = 'adzan_tv_token';
+
+interface TvFeedContentTicker {
+  category: 'hadith' | 'prayer' | 'intention' | 'announcement';
+  arabic: string | null;
+  latin: string | null;
+  translation: string;
+}
+
+interface TvFeed {
+  duties: {
+    friday_khatib: string | null;
+    imam: string | null;
+    muadzin: string | null;
+    next_study: { title: string; person: string; when: string } | null;
+  };
+  content_tickers: TvFeedContentTicker[];
+  settings: {
+    ticker_mode: 'fund_summary' | 'last_friday_infaq' | 'custom';
+    ticker_custom_text: string | null;
+    refresh_seconds: number;
+  };
+  funds: { name: string; type: 'operational' | 'restricted'; balance: number }[];
+  last_friday_infaq: { date: string; amount: number } | null;
+}
+
+const TV_FEED_CATEGORY_MAP: Record<TvFeedContentTicker['category'], ContentCategory> = {
+  hadith: 'hadits',
+  prayer: 'doa',
+  intention: 'niat',
+  announcement: 'pengumuman',
+};
+
 type StageItem = { kind: 'slide'; slide: Slide } | { kind: 'pengurus' } | { kind: 'kajian' };
 
 const IDR = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
@@ -932,6 +967,20 @@ function SplashScreen({ logoUrl, mosqueName }: { logoUrl: string | null; mosqueN
   );
 }
 
+// Bagian 7 PRD Tahap 7: tanpa token perangkat tersimpan, TV ini belum "dikenal" sistem
+// keuangan — tampilkan layar ini sampai pengurus membuka tautan pemasangan dari menu
+// Tampilan TV (sekali saja; token lalu disimpan di localStorage browser TV).
+function NotPairedScreen() {
+  return (
+    <div className="flex h-screen w-screen flex-col items-center justify-center gap-4 bg-slate-950 text-center text-white">
+      <Landmark className="size-20 text-white/50" />
+      <p className="max-w-md px-6 text-lg text-white/80">
+        Perangkat belum terhubung — minta pengurus membuat tautan di menu Tampilan TV.
+      </p>
+    </div>
+  );
+}
+
 export default function DisplayPage() {
   const now = useNow();
   const [mosque, setMosque] = useState<MosqueConfig | null>(null);
@@ -955,6 +1004,8 @@ export default function DisplayPage() {
   const [mosqueLoaded, setMosqueLoaded] = useState(false);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [splashTimedOut, setSplashTimedOut] = useState(false);
+  const [deviceToken, setDeviceToken] = useState<string | null | undefined>(undefined); // undefined = belum dicek
+  const [tvFeed, setTvFeed] = useState<TvFeed | null>(null);
 
   const firedRef = useRef<Set<string>>(new Set());
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -964,6 +1015,7 @@ export default function DisplayPage() {
   const stageAdvanceRef = useRef<() => void>(() => {});
   const silentTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const lastTapRef = useRef(0);
+  const feedRefreshSecRef = useRef(60);
 
   function handleDoubleTap() {
     const nowMs = Date.now();
@@ -1011,17 +1063,92 @@ export default function DisplayPage() {
     return unsub;
   }, []);
 
+  // Tahap 7 PRD: konten hadits/doa/niat/pengumuman pindah sumber dari Firestore "hadits"
+  // ke MySQL content_tickers (lewat feed TV) — bentuk state `hadits` SENGAJA dipertahankan
+  // sama persis (array Hadits[]) supaya seluruh logika render di bawah (grup per kategori,
+  // ticker, dst) tidak perlu diubah sama sekali, cuma sumbernya yang beda.
   useEffect(() => {
-    const q = query(collection(db, 'hadits'), orderBy('order', 'asc'));
-    const unsub = onSnapshot(q, (snap) => {
-      const all = snap.docs.map((d) => {
-        const data = d.data() as Partial<Hadits>;
-        return { id: d.id, ...data, category: data.category ?? 'hadits' } as Hadits;
-      });
-      setHadits(all.filter((h) => h.active));
-    });
-    return unsub;
+    if (!tvFeed) return;
+    setHadits(
+      tvFeed.content_tickers.map((t, i) => ({
+        id: `ct-${i}`,
+        text: t.translation,
+        source: '',
+        prayer: 'Fajr',
+        category: TV_FEED_CATEGORY_MAP[t.category],
+        active: true,
+        order: i,
+        createdBy: '',
+        createdAt: 0,
+      }))
+    );
+  }, [tvFeed]);
+
+  // Bagian 7 PRD: baca token pemasangan dari URL (?pair=...) sekali, simpan di localStorage,
+  // lalu bersihkan dari alamat — selanjutnya token dibaca dari localStorage saja tiap TV
+  // dinyalakan ulang. Tanpa token sama sekali -> NotPairedScreen (lihat return di bawah).
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const pairToken = params.get('pair');
+    if (pairToken) {
+      try {
+        localStorage.setItem(TV_TOKEN_STORAGE_KEY, pairToken);
+      } catch {
+        // Private mode/localStorage diblokir — token tetap dipakai untuk sesi ini saja.
+      }
+      const url = new URL(window.location.href);
+      url.searchParams.delete('pair');
+      window.history.replaceState({}, '', url.toString());
+    }
+    let stored: string | null = null;
+    try {
+      stored = localStorage.getItem(TV_TOKEN_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    setDeviceToken(pairToken || stored || null);
   }, []);
+
+  // Poll /api/display/feed tiap `refresh_seconds` (dari feed itu sendiri, default 60 detik
+  // sebelum pengambilan pertama). Kalau gagal (internet putus), feed TERAKHIR tetap dipakai —
+  // jam & jadwal sholat tetap berjalan terlepas dari ini (PRD bagian 7 "Perilaku TV").
+  useEffect(() => {
+    if (!deviceToken) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+
+    async function poll() {
+      try {
+        const res = await fetch('/api/display/feed', { headers: { Authorization: `Bearer ${deviceToken}` } });
+        if (res.status === 401) {
+          // Token dicabut/tidak valid lagi — kembali ke layar "belum terhubung".
+          try {
+            localStorage.removeItem(TV_TOKEN_STORAGE_KEY);
+          } catch {
+            // ignore
+          }
+          if (!cancelled) setDeviceToken(null);
+          return;
+        }
+        if (res.ok) {
+          const data = (await res.json()) as TvFeed;
+          if (!cancelled) {
+            setTvFeed(data);
+            feedRefreshSecRef.current = data.settings.refresh_seconds || 60;
+          }
+        }
+      } catch {
+        // Gagal ambil (offline dll.) — sengaja tidak mengubah tvFeed, biarkan data lama dipakai.
+      } finally {
+        if (!cancelled) timer = setTimeout(poll, feedRefreshSecRef.current * 1000);
+      }
+    }
+    poll();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [deviceToken]);
 
   useEffect(() => {
     const q = query(collection(db, 'kas'), orderBy('date', 'desc'));
@@ -1228,47 +1355,22 @@ export default function DisplayPage() {
     return petugasJumat.find((p) => new Date(p.date).toDateString() === now.toDateString()) ?? null;
   }, [now, petugasJumat]);
 
-  // Dipakai khusus kartu info tema "Tema Lengkap" — beda dari jumatIni (yang cuma terisi hari Jumat),
-  // ini cari jadwal khotib terdekat (hari ini atau yang akan datang) supaya kartunya tidak kosong di hari lain.
-  const upcomingJumat = useMemo(() => {
-    if (!now) return null;
-    if (jumatIni) return jumatIni;
-    const todayStart = new Date(now).setHours(0, 0, 0, 0);
-    const future = petugasJumat.filter((p) => p.date >= todayStart).sort((a, b) => a.date - b.date);
-    return future[0] ?? null;
-  }, [now, petugasJumat, jumatIni]);
-
-  const upcomingKajian = useMemo(() => {
-    if (!now || kajian.length === 0) return null;
-    const todayIdx = now.getDay();
-    let best: JadwalKajian | null = null;
-    let bestDist = Infinity;
-    for (const k of kajian) {
-      const dist = (DAYS_OF_WEEK.indexOf(k.day) - todayIdx + 7) % 7;
-      if (dist < bestDist) {
-        bestDist = dist;
-        best = k;
-      }
-    }
-    return best;
-  }, [now, kajian]);
-
-  // Hitung Mundur PHBI bersifat opsional (muncul kalau datanya ada) — detail Kas (saldo & mutasi
-  // masuk/keluar) TIDAK dimasukkan sebagai baris di sini karena tidak ada ruang untuk rinciannya;
-  // lihat themedTickerText di bawah, kas ditampilkan sebagai running text di situ.
+  // Tahap 7 PRD: kartu "Khatib Jumat" & "Kajian Berikutnya" tema "Tema Lengkap" pindah sumber
+  // dari Firestore petugasJumat/jadwalKajian (upcomingJumat/upcomingKajian, dihapus) ke
+  // duty_schedules MySQL lewat feed TV — sesuai 6.10 "Kartu info ... dari duty_schedules".
+  // Hitung Mundur PHBI bersifat opsional (muncul kalau datanya ada) — detail Kas TIDAK
+  // dimasukkan sebagai baris di sini karena tidak ada ruang untuk rinciannya.
   const themedInfoRows = useMemo(() => {
+    const nextStudy = tvFeed?.duties.next_study ?? null;
     const rows: { label: string; value: string; note?: string }[] = [
       {
         label: 'Khatib Jumat',
-        value: upcomingJumat?.khotib || 'Belum dijadwalkan',
-        note: upcomingJumat
-          ? new Date(upcomingJumat.date).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })
-          : undefined,
+        value: tvFeed?.duties.friday_khatib || 'Belum dijadwalkan',
       },
       {
         label: 'Kajian Berikutnya',
-        value: upcomingKajian?.name || 'Belum ada jadwal',
-        note: upcomingKajian ? `${upcomingKajian.day} ${upcomingKajian.time}` : undefined,
+        value: nextStudy?.title || nextStudy?.person || 'Belum ada jadwal',
+        note: nextStudy?.when,
       },
     ];
     if (phbi && phbi.daysUntil >= 0) {
@@ -1279,15 +1381,23 @@ export default function DisplayPage() {
       });
     }
     return rows;
-  }, [upcomingJumat, upcomingKajian, phbi]);
+  }, [tvFeed, phbi]);
 
-  // Tiker khusus tema "Tema Lengkap": pengumuman + (kalau toggle Kas aktif) rincian saldo & mutasi
-  // kas masjid — hadits sudah punya tempat sendiri (Kartu Hadits), jadi tidak diulang di sini.
+  // Tahap 7 PRD bagian 6.10/7: ticker INFO tema "Tema Lengkap" sekarang ikut `ticker_mode`
+  // dari pengaturan Tampilan TV (ganti dari pengumuman+kas Firestore) — hadits sudah punya
+  // tempat sendiri (Kartu Hadits), jadi tidak diulang di sini.
   const themedTickerText = useMemo(() => {
-    const items = announcements.map((a) => a.text);
-    if (settings.kasEnabled && kasText) items.push(kasText);
-    return items.join('     •     ');
-  }, [announcements, settings.kasEnabled, kasText]);
+    if (!tvFeed) return '';
+    const mode = tvFeed.settings.ticker_mode;
+    if (mode === 'custom') return tvFeed.settings.ticker_custom_text || '';
+    if (mode === 'last_friday_infaq') {
+      const lf = tvFeed.last_friday_infaq;
+      if (!lf) return '';
+      const dateLabel = new Date(lf.date).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+      return `Infaq Jumat terakhir (${dateLabel}): ${IDR.format(lf.amount)}`;
+    }
+    return tvFeed.funds.map((f) => `${f.name}: ${IDR.format(f.balance)}`).join('     •     ');
+  }, [tvFeed]);
   const themedMarqueeDurationSec = Math.max(20, themedTickerText.length * 0.15);
 
   // Kartu Hadits tema "Tema Lengkap" dibuat running text font besar (bukan kutipan statis kecil) —
@@ -1426,7 +1536,9 @@ export default function DisplayPage() {
           audioRef.current.play().catch(() => {});
         }
 
-        const forThisPrayer = hadits.filter((h) => h.prayer === key);
+        // Sejak Tahap 7 (content_tickers MySQL) hadits tidak lagi ditandai per-sholat seperti
+        // Firestore dulu (skema PRD tidak punya field itu) — dipilih dari kategori "hadits" saja.
+        const forThisPrayer = hadits.filter((h) => h.category === 'hadits');
         if (forThisPrayer.length > 0) {
           const dayIndex = Math.floor(now.getTime() / 86400000);
           const pick = forThisPrayer[dayIndex % forThisPrayer.length];
@@ -1490,6 +1602,11 @@ export default function DisplayPage() {
       : { backgroundColor: settings.backgroundColor };
 
   if (!now) return <SplashScreen logoUrl={fallbackLogoUrl} mosqueName={mosqueName} />;
+
+  // Bagian 7 PRD: belum dicek sama sekali (baru nyala) -> tetap layar pembuka biasa;
+  // sudah dicek dan memang tidak ada token tersimpan -> NotPairedScreen.
+  if (deviceToken === undefined) return <SplashScreen logoUrl={fallbackLogoUrl} mosqueName={mosqueName} />;
+  if (deviceToken === null) return <NotPairedScreen />;
 
   const hasCoords = !!(mosque && mosque.latitude && mosque.longitude);
   const showSplash = !splashTimedOut && (!mosqueLoaded || !settingsLoaded || (hasCoords && !timings));
@@ -1608,7 +1725,7 @@ export default function DisplayPage() {
               prayerLabel={PRAYER_LABELS[nextEvent.key]}
               countdown={countdown}
               accentColor={settings.accentColor}
-              hadits={hadits.find((h) => h.prayer === nextEvent.key) ?? null}
+              hadits={hadits.find((h) => h.category === 'hadits') ?? null}
             />
           </div>
         )}

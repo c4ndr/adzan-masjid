@@ -1,0 +1,417 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useManajemenAuth } from '@/lib/manajemen/auth-context';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Switch } from '@/components/ui/switch';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { toast } from 'sonner';
+
+interface Device { id: string; name: string; lastSeenAt: string | null; online: boolean; revoked: boolean }
+type SlideType = 'media' | 'friday_report' | 'program_progress' | 'fund_balances' | 'qris' | 'announcement';
+interface SlideItem {
+  id: string; type: SlideType; isActive: boolean; sortOrder: number; durationSeconds: number;
+  programId: string | null; mediaUrl: string | null; announcementText: string | null;
+}
+type TickerCategory = 'hadith' | 'prayer' | 'intention' | 'announcement';
+interface TickerItem { id: string; category: TickerCategory; arabicText: string | null; latinText: string | null; translation: string; isActive: boolean }
+interface ProgramOption { id: string; name: string }
+
+const SLIDE_TYPE_LABEL: Record<SlideType, string> = {
+  media: 'Media (gambar/video)',
+  friday_report: 'Laporan Jumat',
+  program_progress: 'Progres Program',
+  fund_balances: 'Saldo Pos Dana',
+  qris: 'QRIS',
+  announcement: 'Pengumuman',
+};
+
+const TICKER_CATEGORY_LABEL: Record<TickerCategory, string> = {
+  hadith: 'Hadits',
+  prayer: 'Doa',
+  intention: 'Niat',
+  announcement: 'Pengumuman',
+};
+
+export default function TampilanTvPage() {
+  const { memberships } = useManajemenAuth();
+  const mosqueId = (memberships.find((m) => m.role === 'chair') ?? memberships[0])?.mosqueId;
+
+  const [devices, setDevices] = useState<Device[]>([]);
+  const [slides, setSlides] = useState<SlideItem[]>([]);
+  const [programs, setPrograms] = useState<ProgramOption[]>([]);
+  const [tickers, setTickers] = useState<TickerItem[]>([]);
+  const [tickerMode, setTickerMode] = useState<'fund_summary' | 'last_friday_infaq' | 'custom'>('fund_summary');
+  const [tickerCustomText, setTickerCustomText] = useState('');
+  const [showExpenseDetail, setShowExpenseDetail] = useState(false);
+  const [refreshSeconds, setRefreshSeconds] = useState(60);
+
+  const [deviceName, setDeviceName] = useState('');
+  const [pairInfo, setPairInfo] = useState<{ name: string; url: string } | null>(null);
+
+  const [slideType, setSlideType] = useState<SlideType>('media');
+  const [slideProgramId, setSlideProgramId] = useState('');
+  const [slideAnnouncement, setSlideAnnouncement] = useState('');
+  const [slideDuration, setSlideDuration] = useState('15');
+  const [slideFile, setSlideFile] = useState<File | null>(null);
+  const [addingSlide, setAddingSlide] = useState(false);
+
+  const [tickerCategory, setTickerCategory] = useState<TickerCategory>('hadith');
+  const [tickerArabic, setTickerArabic] = useState('');
+  const [tickerLatin, setTickerLatin] = useState('');
+  const [tickerTranslation, setTickerTranslation] = useState('');
+
+  function load() {
+    if (!mosqueId) return;
+    fetch(`/api/manajemen/display-devices?mosqueId=${mosqueId}`).then((r) => r.json()).then((d) => setDevices(d.devices ?? []));
+    fetch(`/api/manajemen/display-slides?mosqueId=${mosqueId}`).then((r) => r.json()).then((d) => setSlides(d.slides ?? []));
+    fetch(`/api/manajemen/programs?mosqueId=${mosqueId}`).then((r) => r.json()).then((d) => setPrograms(d.programs ?? []));
+    fetch(`/api/manajemen/content-tickers?mosqueId=${mosqueId}`).then((r) => r.json()).then((d) => setTickers(d.tickers ?? []));
+    fetch(`/api/manajemen/display-settings?mosqueId=${mosqueId}`).then((r) => r.json()).then((d) => {
+      if (!d.settings) return;
+      setTickerMode(d.settings.tickerMode);
+      setTickerCustomText(d.settings.tickerCustomText ?? '');
+      setShowExpenseDetail(d.settings.showExpenseDetail);
+      setRefreshSeconds(d.settings.refreshSeconds);
+    });
+  }
+
+  useEffect(() => {
+    const t = setTimeout(load, 0);
+    return () => clearTimeout(t);
+  }, [mosqueId]);
+
+  async function addDevice() {
+    if (!mosqueId || !deviceName.trim()) return;
+    const res = await fetch('/api/manajemen/display-devices', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mosqueId, name: deviceName.trim() }),
+    });
+    const data = await res.json();
+    if (!res.ok) return toast.error(data.error || 'Gagal menambah perangkat');
+    setPairInfo({ name: deviceName.trim(), url: `${window.location.origin}${data.pairUrl}` });
+    setDeviceName('');
+    load();
+  }
+
+  async function revokeDevice(id: string) {
+    const res = await fetch(`/api/manajemen/display-devices/${id}/revoke`, { method: 'POST' });
+    if (!res.ok) return toast.error('Gagal mencabut perangkat');
+    toast.success('Perangkat dicabut');
+    load();
+  }
+
+  async function saveSettings() {
+    if (!mosqueId) return;
+    const res = await fetch('/api/manajemen/display-settings', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mosqueId, tickerMode, tickerCustomText: tickerCustomText || null, showExpenseDetail, refreshSeconds }),
+    });
+    if (!res.ok) return toast.error('Gagal menyimpan pengaturan');
+    toast.success('Pengaturan tersimpan');
+  }
+
+  async function addSlide() {
+    if (!mosqueId) return;
+    if (slideType === 'program_progress' && !slideProgramId) return toast.error('Pilih program');
+    if (slideType === 'media' && !slideFile) return toast.error('Pilih file media');
+    setAddingSlide(true);
+    try {
+      const formData = new FormData();
+      formData.append('mosqueId', mosqueId);
+      formData.append('type', slideType);
+      formData.append('durationSeconds', slideDuration);
+      if (slideType === 'program_progress') formData.append('programId', slideProgramId);
+      if (slideType === 'announcement') formData.append('announcementText', slideAnnouncement);
+      if (slideType === 'media' && slideFile) formData.append('file', slideFile);
+
+      const res = await fetch('/api/manajemen/display-slides', { method: 'POST', body: formData });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal menambah slide');
+      toast.success('Slide ditambahkan');
+      setSlideProgramId(''); setSlideAnnouncement(''); setSlideFile(null); setSlideDuration('15');
+      load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal menambah slide');
+    } finally {
+      setAddingSlide(false);
+    }
+  }
+
+  async function toggleSlide(id: string, isActive: boolean) {
+    const res = await fetch(`/api/manajemen/display-slides/${id}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ isActive }),
+    });
+    if (!res.ok) return toast.error('Gagal mengubah slide');
+    load();
+  }
+
+  async function moveSlide(index: number, direction: -1 | 1) {
+    const target = slides[index + direction];
+    const current = slides[index];
+    if (!target) return;
+    await Promise.all([
+      fetch(`/api/manajemen/display-slides/${current.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sortOrder: target.sortOrder }) }),
+      fetch(`/api/manajemen/display-slides/${target.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sortOrder: current.sortOrder }) }),
+    ]);
+    load();
+  }
+
+  async function deleteSlide(id: string) {
+    const res = await fetch(`/api/manajemen/display-slides/${id}`, { method: 'DELETE' });
+    if (!res.ok) return toast.error('Gagal menghapus slide');
+    load();
+  }
+
+  async function addTicker() {
+    if (!mosqueId || !tickerTranslation.trim()) return toast.error('Isi terjemahan/teks konten');
+    const res = await fetch('/api/manajemen/content-tickers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mosqueId, category: tickerCategory, arabicText: tickerArabic || null, latinText: tickerLatin || null, translation: tickerTranslation }),
+    });
+    const data = await res.json();
+    if (!res.ok) return toast.error(data.error || 'Gagal menambah konten');
+    setTickerArabic(''); setTickerLatin(''); setTickerTranslation('');
+    toast.success('Konten ditambahkan');
+    load();
+  }
+
+  async function toggleTicker(id: string, isActive: boolean) {
+    const res = await fetch(`/api/manajemen/content-tickers/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ isActive }) });
+    if (!res.ok) return toast.error('Gagal mengubah konten');
+    load();
+  }
+
+  async function deleteTicker(id: string) {
+    const res = await fetch(`/api/manajemen/content-tickers/${id}`, { method: 'DELETE' });
+    if (!res.ok) return toast.error('Gagal menghapus konten');
+    load();
+  }
+
+  if (!mosqueId) return <p style={{ color: '#5B635C' }}>Akun ini belum terhubung ke masjid mana pun.</p>;
+
+  return (
+    <div className="max-w-3xl space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold" style={{ color: '#1A1D1A' }}>Tampilan TV</h1>
+        <p style={{ color: '#5B635C' }}>Perangkat TV, slide, teks berjalan INFO, dan privasi data yang tampil di layar.</p>
+      </div>
+
+      <Tabs defaultValue="perangkat">
+        <TabsList>
+          <TabsTrigger value="perangkat">Perangkat</TabsTrigger>
+          <TabsTrigger value="slide">Slide</TabsTrigger>
+          <TabsTrigger value="pengaturan">Pengaturan</TabsTrigger>
+          <TabsTrigger value="konten">Konten Ticker</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="perangkat" className="space-y-3 pt-4">
+          {pairInfo && (
+            <Card style={{ borderColor: '#14532D', borderRadius: 16, background: '#DCEFE3' }}>
+              <CardContent className="space-y-2 py-4">
+                <p className="font-medium" style={{ color: '#14532D' }}>Tautan pemasangan &quot;{pairInfo.name}&quot; (cuma tampil sekali ini saja!)</p>
+                <p className="break-all rounded-md bg-white p-2 text-sm" style={{ color: '#1A1D1A' }}>{pairInfo.url}</p>
+                <p className="text-xs" style={{ color: '#14532D' }}>Buka tautan ini SEKALI di browser TV, lalu catat/screenshot sekarang — tidak bisa dilihat lagi setelah ini.</p>
+                <Button size="sm" variant="outline" onClick={() => setPairInfo(null)}>Tutup</Button>
+              </CardContent>
+            </Card>
+          )}
+          <Card style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
+            <CardHeader><CardTitle className="text-base">Perangkat TV</CardTitle></CardHeader>
+            <CardContent className="space-y-3">
+              <div className="flex gap-2">
+                <Input className="flex-1" placeholder="Nama perangkat, mis. TV Ruang Utama" value={deviceName} onChange={(e) => setDeviceName(e.target.value)} />
+                <Button onClick={addDevice} style={{ background: '#14532D' }}>+ Tambah perangkat TV</Button>
+              </div>
+              {devices.map((d) => (
+                <div key={d.id} className="flex items-center justify-between gap-3 rounded-md border p-3" style={{ borderColor: '#E4E2D9' }}>
+                  <div>
+                    <p style={{ color: '#1A1D1A' }}>{d.name}</p>
+                    <p className="text-xs" style={{ color: '#5B635C' }}>
+                      {d.revoked ? 'Dicabut' : d.online ? 'Online' : d.lastSeenAt ? `Terakhir sinkron ${new Date(d.lastSeenAt).toLocaleString('id-ID')}` : 'Belum pernah terhubung'}
+                    </p>
+                  </div>
+                  <Badge style={d.revoked ? { background: '#E4E2D9', color: '#5B635C' } : d.online ? { background: '#DCEFE3', color: '#14532D' } : { background: '#FBF0DC', color: '#7A4B00' }}>
+                    {d.revoked ? 'Dicabut' : d.online ? 'Online' : 'Offline'}
+                  </Badge>
+                  {!d.revoked && <Button variant="outline" size="sm" onClick={() => revokeDevice(d.id)}>Cabut</Button>}
+                </div>
+              ))}
+              {devices.length === 0 && <p className="text-sm" style={{ color: '#5B635C' }}>Belum ada perangkat TV.</p>}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="slide" className="space-y-3 pt-4">
+          <Card style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
+            <CardHeader><CardTitle className="text-base">Tambah slide</CardTitle></CardHeader>
+            <CardContent className="space-y-3">
+              <div className="space-y-2">
+                <Label>Jenis slide</Label>
+                <Select value={slideType} onValueChange={(v) => setSlideType(v as SlideType)}>
+                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(SLIDE_TYPE_LABEL).map(([value, label]) => (
+                      <SelectItem key={value} value={value}>{label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              {slideType === 'program_progress' && (
+                <div className="space-y-2">
+                  <Label>Program</Label>
+                  <Select value={slideProgramId} onValueChange={(v) => setSlideProgramId(v ?? '')}>
+                    <SelectTrigger className="w-full"><SelectValue placeholder="Pilih program" /></SelectTrigger>
+                    <SelectContent>
+                      {programs.map((p) => (<SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+              {slideType === 'media' && (
+                <div className="space-y-2">
+                  <Label>File (gambar/video)</Label>
+                  <input type="file" accept="image/*,video/mp4,video/webm" onChange={(e) => setSlideFile(e.target.files?.[0] ?? null)} />
+                </div>
+              )}
+              {slideType === 'announcement' && (
+                <div className="space-y-2">
+                  <Label>Teks pengumuman</Label>
+                  <Textarea value={slideAnnouncement} onChange={(e) => setSlideAnnouncement(e.target.value)} rows={2} />
+                </div>
+              )}
+              <div className="space-y-2">
+                <Label>Durasi (detik)</Label>
+                <Input inputMode="numeric" value={slideDuration} onChange={(e) => setSlideDuration(e.target.value.replace(/[^0-9]/g, ''))} />
+              </div>
+              <Button className="w-full" style={{ background: '#14532D' }} disabled={addingSlide} onClick={addSlide}>
+                {addingSlide ? 'Menyimpan...' : '+ Tambah slide'}
+              </Button>
+            </CardContent>
+          </Card>
+
+          <div className="space-y-2">
+            {slides.map((s, i) => (
+              <Card key={s.id} style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
+                <CardContent className="flex items-center justify-between gap-2 py-3">
+                  <div>
+                    <p style={{ color: '#1A1D1A' }}>{SLIDE_TYPE_LABEL[s.type]}</p>
+                    <p className="text-xs" style={{ color: '#5B635C' }}>Durasi {s.durationSeconds}s</p>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <Button variant="outline" size="sm" disabled={i === 0} onClick={() => moveSlide(i, -1)}>↑</Button>
+                    <Button variant="outline" size="sm" disabled={i === slides.length - 1} onClick={() => moveSlide(i, 1)}>↓</Button>
+                    <Switch checked={s.isActive} onCheckedChange={(v) => toggleSlide(s.id, v)} />
+                    <Button variant="outline" size="sm" onClick={() => deleteSlide(s.id)}>Hapus</Button>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+            {slides.length === 0 && <p className="text-sm" style={{ color: '#5B635C' }}>Belum ada slide.</p>}
+          </div>
+        </TabsContent>
+
+        <TabsContent value="pengaturan" className="space-y-3 pt-4">
+          <Card style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
+            <CardHeader><CardTitle className="text-base">Teks berjalan INFO</CardTitle></CardHeader>
+            <CardContent className="space-y-3">
+              {([
+                ['fund_summary', 'Ringkasan saldo per pos dana'],
+                ['last_friday_infaq', 'Infaq Jumat terakhir'],
+                ['custom', 'Teks bebas'],
+              ] as const).map(([value, label]) => (
+                <label key={value} className="flex items-center gap-2 text-sm" style={{ color: '#1A1D1A' }}>
+                  <input type="radio" name="tickerMode" checked={tickerMode === value} onChange={() => setTickerMode(value)} />
+                  {label}
+                </label>
+              ))}
+              {tickerMode === 'custom' && (
+                <Textarea value={tickerCustomText} onChange={(e) => setTickerCustomText(e.target.value)} rows={2} placeholder="Teks bebas untuk ticker INFO" />
+              )}
+              <div className="space-y-2">
+                <Label>Jeda ambil data TV (detik)</Label>
+                <Input inputMode="numeric" value={refreshSeconds} onChange={(e) => setRefreshSeconds(Number(e.target.value.replace(/[^0-9]/g, '')) || 60)} />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
+            <CardHeader><CardTitle className="text-base">Privasi</CardTitle></CardHeader>
+            <CardContent className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label>Tampilkan rincian pengeluaran</Label>
+                <Switch checked={showExpenseDetail} onCheckedChange={setShowExpenseDetail} />
+              </div>
+              <p className="text-xs" style={{ color: '#5B635C' }}>
+                Selalu aktif: hanya transaksi yang sudah disetujui yang tampil di TV. Nama donatur hanya tampil jika donatur mengizinkan.
+              </p>
+            </CardContent>
+          </Card>
+
+          <Button style={{ background: '#14532D' }} onClick={saveSettings}>Simpan pengaturan</Button>
+        </TabsContent>
+
+        <TabsContent value="konten" className="space-y-3 pt-4">
+          <Card style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
+            <CardHeader><CardTitle className="text-base">Tambah konten</CardTitle></CardHeader>
+            <CardContent className="space-y-3">
+              <div className="space-y-2">
+                <Label>Kategori</Label>
+                <Select value={tickerCategory} onValueChange={(v) => setTickerCategory(v as TickerCategory)}>
+                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(TICKER_CATEGORY_LABEL).map(([value, label]) => (
+                      <SelectItem key={value} value={value}>{label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label>Teks Arab (opsional)</Label>
+                <Textarea value={tickerArabic} onChange={(e) => setTickerArabic(e.target.value)} rows={2} dir="rtl" />
+              </div>
+              <div className="space-y-2">
+                <Label>Teks Latin (opsional)</Label>
+                <Textarea value={tickerLatin} onChange={(e) => setTickerLatin(e.target.value)} rows={2} />
+              </div>
+              <div className="space-y-2">
+                <Label>Terjemahan / isi teks</Label>
+                <Textarea value={tickerTranslation} onChange={(e) => setTickerTranslation(e.target.value)} rows={2} />
+              </div>
+              <Button className="w-full" style={{ background: '#14532D' }} onClick={addTicker}>+ Tambah konten</Button>
+            </CardContent>
+          </Card>
+
+          {(Object.keys(TICKER_CATEGORY_LABEL) as TickerCategory[]).map((cat) => (
+            <Card key={cat} style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
+              <CardHeader><CardTitle className="text-base">{TICKER_CATEGORY_LABEL[cat]}</CardTitle></CardHeader>
+              <CardContent className="space-y-2">
+                {tickers.filter((t) => t.category === cat).map((t) => (
+                  <div key={t.id} className="flex items-center justify-between gap-2 rounded-md border p-2 text-sm" style={{ borderColor: '#E4E2D9' }}>
+                    <p style={{ color: '#1A1D1A' }}>{t.translation}</p>
+                    <div className="flex items-center gap-2">
+                      <Switch checked={t.isActive} onCheckedChange={(v) => toggleTicker(t.id, v)} />
+                      <Button variant="outline" size="sm" onClick={() => deleteTicker(t.id)}>Hapus</Button>
+                    </div>
+                  </div>
+                ))}
+                {tickers.filter((t) => t.category === cat).length === 0 && (
+                  <p className="text-xs" style={{ color: '#5B635C' }}>Belum ada.</p>
+                )}
+              </CardContent>
+            </Card>
+          ))}
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}

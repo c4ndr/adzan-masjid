@@ -1,6 +1,6 @@
 // Skema Tahap 1 (Fondasi) + Tahap 2 (Keuangan) + Tahap 3 (Dashboard & Laporan)
-// + Tahap 4 (Program) + Tahap 5 (Aset) + Tahap 6 (Jadwal Petugas) PRD ZasaQu Masjid.
-// Tabel lain (display_devices, display_settings, dst) ditambah di migrasi tahap berikutnya.
+// + Tahap 4 (Program) + Tahap 5 (Aset) + Tahap 6 (Jadwal Petugas)
+// + Tahap 7 (Integrasi Tampilan TV) PRD ZasaQu Masjid. Semua tabel bagian 5 PRD sudah ada.
 
 generator client {
   provider = "prisma-client-js"
@@ -54,6 +54,10 @@ model Mosque {
   assetHistories AssetHistory[]
   waqfDocuments  WaqfDocument[]
   dutySchedules  DutySchedule[]
+  tvDisplaySettings TvDisplaySettings?
+  displaySlides     DisplaySlide[]
+  contentTickers    ContentTicker[]
+  displayDevices    DisplayDevice[]
 
   @@map("mosques")
 }
@@ -280,6 +284,7 @@ model Program {
   mosque       Mosque        @relation(fields: [mosqueId], references: [id])
   fund         Fund          @relation(fields: [fundId], references: [id])
   transactions Transaction[]
+  displaySlides DisplaySlide[]
 
   @@index([mosqueId])
   @@map("programs")
@@ -436,4 +441,100 @@ model DutySchedule {
 
   @@index([mosqueId, date])
   @@map("duty_schedules")
+}
+
+// BR-50: satu baris = satu TV. Token ASLI cuma ditampilkan sekali saat dibuat (bagian 7
+// PRD) — yang disimpan di sini cuma hash-nya, sama pola dengan Session/PasswordReset.
+model DisplayDevice {
+  id         BigInt    @id @default(autoincrement())
+  mosqueId   BigInt    @map("mosque_id")
+  name       String
+  tokenHash  String    @unique @map("token_hash")
+  lastSeenAt DateTime? @map("last_seen_at")
+  revokedAt  DateTime? @map("revoked_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  mosque Mosque @relation(fields: [mosqueId], references: [id])
+
+  @@index([mosqueId])
+  @@map("display_devices")
+}
+
+enum DisplayTickerMode {
+  fund_summary
+  last_friday_infaq
+  custom
+}
+
+// Satu baris per masjid (unik di mosqueId) — pengaturan ticker INFO & privasi rincian
+// pengeluaran TV (BR-52).
+model TvDisplaySettings {
+  id                BigInt            @id @default(autoincrement())
+  mosqueId          BigInt            @unique @map("mosque_id")
+  tickerMode        DisplayTickerMode @default(fund_summary) @map("ticker_mode")
+  tickerCustomText  String?           @map("ticker_custom_text") @db.Text
+  showExpenseDetail Boolean           @default(false) @map("show_expense_detail")
+  refreshSeconds    Int               @default(60) @map("refresh_seconds")
+  createdAt         DateTime          @default(now()) @map("created_at")
+  updatedAt         DateTime          @updatedAt @map("updated_at")
+
+  mosque Mosque @relation(fields: [mosqueId], references: [id])
+
+  @@map("display_settings")
+}
+
+enum DisplaySlideType {
+  media
+  friday_report
+  program_progress
+  fund_balances
+  qris
+  announcement
+}
+
+model DisplaySlide {
+  id               BigInt           @id @default(autoincrement())
+  mosqueId         BigInt           @map("mosque_id")
+  type             DisplaySlideType
+  isActive         Boolean          @default(true) @map("is_active")
+  sortOrder        Int              @default(0) @map("sort_order")
+  durationSeconds  Int              @default(15) @map("duration_seconds")
+  programId        BigInt?          @map("program_id")
+  mediaPath        String?          @map("media_path")
+  announcementText String?          @map("announcement_text") @db.Text
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+
+  mosque  Mosque   @relation(fields: [mosqueId], references: [id])
+  program Program? @relation(fields: [programId], references: [id])
+
+  @@index([mosqueId])
+  @@map("display_slides")
+}
+
+enum ContentTickerCategory {
+  hadith
+  prayer
+  intention
+  announcement
+}
+
+// Pengganti collection Firestore "hadits" (bagian 5.2 PRD: migrasi data lama) — label di
+// TV mengikuti "category" (Hadits/Doa/Niat/Pengumuman), sama seperti sebelumnya.
+model ContentTicker {
+  id          BigInt                @id @default(autoincrement())
+  mosqueId    BigInt                @map("mosque_id")
+  category    ContentTickerCategory
+  arabicText  String?               @map("arabic_text") @db.Text
+  latinText   String?               @map("latin_text") @db.Text
+  translation String                @db.Text
+  isActive    Boolean               @default(true) @map("is_active")
+  sortOrder   Int                   @default(0) @map("sort_order")
+  createdAt   DateTime              @default(now()) @map("created_at")
+  updatedAt   DateTime              @updatedAt @map("updated_at")
+
+  mosque Mosque @relation(fields: [mosqueId], references: [id])
+
+  @@index([mosqueId])
+  @@map("content_tickers")
 }

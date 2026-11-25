@@ -37,3 +37,7 @@ export async function makeAsset(mosqueId: bigint, code: string) {
     data: { mosqueId, code, name: 'Karpet Test', category: 'Perlengkapan', unit: 'unit', source: 'purchase' },
   });
 }
+
+export async function makeDisplayDevice(mosqueId: bigint, tokenHash: string) {
+  return prisma.displayDevice.create({ data: { mosqueId, name: 'TV Test', tokenHash } });
+}

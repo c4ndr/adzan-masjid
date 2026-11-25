@@ -1,0 +1,247 @@
+import { randomBytes, createHash } from 'crypto';
+import { mkdir, writeFile, stat } from 'fs/promises';
+import path from 'path';
+import { prisma } from '@/lib/db';
+import { computeFundBalance } from '@/lib/manajemen/finance';
+import { computeProgramProgress } from '@/lib/manajemen/programs';
+import { fridayReportPeriod, computeReportData } from '@/lib/manajemen/reports';
+import { utcDateOnly } from '@/lib/manajemen/date-utils';
+
+// Folder SAMA dengan /api/files (media TV & logo/QRIS adalah pengecualian "boleh publik"
+// dari BR 8.8) — jadi media slide finansial baru ini diserve lewat rute publik yang sudah
+// ada (/api/files/[...path]), tidak perlu URL bertanda tangan seperti bukti transaksi.
+const DISPLAY_UPLOADS_DIR = '/home/candra/adzan-masjid-uploads';
+const MEDIA_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.mp4', '.webm', '.mov']);
+
+function sanitizeFileName(originalName: string): string {
+  const base = path.basename(originalName).normalize('NFC');
+  const cleaned = base.replace(/[^a-zA-Z0-9 ._-]/g, '_').replace(/^\.+/, '').trim();
+  return cleaned || 'file';
+}
+
+async function uniqueFileName(dir: string, desiredName: string): Promise<string> {
+  const ext = path.extname(desiredName);
+  const stem = desiredName.slice(0, desiredName.length - ext.length);
+  let candidate = desiredName;
+  let n = 1;
+  while (
+    await stat(path.join(dir, candidate))
+      .then(() => true)
+      .catch(() => false)
+  ) {
+    n += 1;
+    candidate = `${stem}-${n}${ext}`;
+  }
+  return candidate;
+}
+
+export async function saveDisplayMedia(file: File): Promise<{ fileName: string } | { error: string }> {
+  const ext = path.extname(file.name).toLowerCase();
+  if (!MEDIA_EXT.has(ext)) return { error: 'Tipe file tidak didukung. Hanya gambar atau video.' };
+
+  await mkdir(DISPLAY_UPLOADS_DIR, { recursive: true });
+  const fileName = await uniqueFileName(DISPLAY_UPLOADS_DIR, sanitizeFileName(file.name));
+  const buffer = Buffer.from(await file.arrayBuffer());
+  await writeFile(path.join(DISPLAY_UPLOADS_DIR, fileName), buffer);
+  return { fileName };
+}
+
+function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+// BR-50: token acak min. 32 byte, disimpan sebagai hash — token ASLI cuma ditampilkan sekali
+// saat perangkat dibuat (bagian 7 PRD).
+export function generateDeviceToken(): { token: string; tokenHash: string } {
+  const token = randomBytes(32).toString('base64url');
+  return { token, tokenHash: hashToken(token) };
+}
+
+export async function verifyDeviceToken(token: string) {
+  const device = await prisma.displayDevice.findUnique({
+    where: { tokenHash: hashToken(token) },
+    include: { mosque: true },
+  });
+  if (!device || device.revokedAt) return null;
+  return device;
+}
+
+// Rate limit 10 req/menit per token (bagian 7 PRD) — in-memory, cukup buat satu proses
+// next-server standalone di server ini (bukan sistem terdistribusi), jadi tidak perlu
+// nulis ke database tiap poll TV (beda dari rate limit login yang memang perlu diaudit).
+const FEED_WINDOW_MS = 60 * 1000;
+const FEED_MAX_REQUESTS = 10;
+const feedBuckets = new Map<string, number[]>();
+
+export function isFeedRateLimited(deviceId: bigint): boolean {
+  const key = deviceId.toString();
+  const now = Date.now();
+  const hits = (feedBuckets.get(key) ?? []).filter((t) => now - t < FEED_WINDOW_MS);
+  hits.push(now);
+  feedBuckets.set(key, hits);
+  return hits.length > FEED_MAX_REQUESTS;
+}
+
+function startOfTodayUtc(): Date {
+  const now = new Date();
+  return utcDateOnly(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+async function nextDutyPerson(mosqueId: bigint, type: 'friday_khatib' | 'imam' | 'muadzin'): Promise<string | null> {
+  const row = await prisma.dutySchedule.findFirst({
+    where: { mosqueId, type, date: { gte: startOfTodayUtc() } },
+    orderBy: { date: 'asc' },
+  });
+  return row?.personName ?? null;
+}
+
+async function nextStudy(mosqueId: bigint): Promise<{ title: string; person: string; when: string } | null> {
+  const row = await prisma.dutySchedule.findFirst({
+    where: { mosqueId, type: 'study', date: { gte: startOfTodayUtc() } },
+    orderBy: { date: 'asc' },
+  });
+  if (!row) return null;
+  const dateLabel = row.date.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+  return {
+    title: row.title ?? '',
+    person: row.personName,
+    when: row.time ? `${dateLabel} ${row.time}` : dateLabel,
+  };
+}
+
+// BR-53: slide Laporan Jumat tampil otomatis Jumat 10:00 - Sabtu 10:00 waktu masjid. Server
+// & masjid pilot sama-sama Asia/Jakarta (lihat catatan serupa di finance.ts) jadi jam lokal
+// server dipakai langsung, bukan dihitung ulang per-mosque timezone.
+function fridayReportWindowDate(now: Date): Date | null {
+  const day = now.getDay();
+  const hour = now.getHours();
+  if (day === 5 && hour >= 10) return now;
+  if (day === 6 && hour < 10) {
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    return yesterday;
+  }
+  return null;
+}
+
+function topCategories(
+  transactions: { direction: 'in' | 'out'; amount: bigint; categoryName: string }[],
+  direction: 'in' | 'out',
+  limit: number
+): { name: string; amount: number }[] {
+  const totals = new Map<string, bigint>();
+  for (const t of transactions) {
+    if (t.direction !== direction) continue;
+    totals.set(t.categoryName, (totals.get(t.categoryName) ?? BigInt(0)) + t.amount);
+  }
+  return Array.from(totals.entries())
+    .sort((a, b) => Number(b[1] - a[1]))
+    .slice(0, limit)
+    .map(([name, amount]) => ({ name, amount: Number(amount) }));
+}
+
+// BR-51/BR-52: cuma data yang diizinkan PRD bagian 7 yang masuk sini — tidak ada transaksi
+// satuan, nama donatur, email, HP, atau bukti. BR-53: friday_report null di luar jendelanya.
+export async function buildDisplayFeed(mosqueId: bigint) {
+  const [mosque, settings, funds, infaqJumatLast, tickers, slides] = await Promise.all([
+    prisma.mosque.findUnique({ where: { id: mosqueId } }),
+    prisma.tvDisplaySettings.findUnique({ where: { mosqueId } }),
+    prisma.fund.findMany({ where: { mosqueId, isActive: true }, orderBy: { sortOrder: 'asc' } }),
+    prisma.transaction.findFirst({
+      where: { mosqueId, status: 'approved', category: { name: 'Infaq Jumat' } },
+      orderBy: { trxDate: 'desc' },
+    }),
+    prisma.contentTicker.findMany({ where: { mosqueId, isActive: true }, orderBy: { sortOrder: 'asc' } }),
+    prisma.displaySlide.findMany({
+      where: { mosqueId, isActive: true },
+      include: { program: true },
+      orderBy: { sortOrder: 'asc' },
+    }),
+  ]);
+
+  if (!mosque) return null;
+
+  const showExpenseDetail = settings?.showExpenseDetail ?? false;
+  const fundBalances = await Promise.all(funds.map((f) => computeFundBalance(f.id)));
+
+  const windowFriday = fridayReportWindowDate(new Date());
+  let fridayReport = null;
+  if (windowFriday) {
+    const { start, end } = fridayReportPeriod(windowFriday);
+    const report = await computeReportData(mosqueId, start, end);
+    const operationalFunds = report.funds.filter((f) => funds.find((fd) => fd.id.toString() === f.fundId)?.type === 'operational');
+    const restrictedFunds = report.funds.filter((f) => funds.find((fd) => fd.id.toString() === f.fundId)?.type === 'restricted');
+    const sum = (rows: typeof report.funds, key: 'openingBalance' | 'income' | 'expense' | 'closingBalance') =>
+      rows.reduce((acc, r) => acc + r[key], BigInt(0));
+
+    fridayReport = {
+      period_start: start.toISOString().slice(0, 10),
+      period_end: end.toISOString().slice(0, 10),
+      opening_balance: Number(sum(operationalFunds, 'openingBalance')),
+      income: Number(sum(operationalFunds, 'income')),
+      expense: Number(sum(operationalFunds, 'expense')),
+      closing_balance: Number(sum(operationalFunds, 'closingBalance')),
+      income_top_categories: topCategories(report.transactions, 'in', 5),
+      expense_top_categories: showExpenseDetail ? topCategories(report.transactions, 'out', 5) : [],
+      restricted_funds: restrictedFunds.map((f) => ({ name: f.fundName, balance: Number(f.closingBalance) })),
+    };
+  }
+
+  const slideData = await Promise.all(
+    slides.map(async (s) => {
+      const base = { type: s.type, duration_seconds: s.durationSeconds };
+      if (s.type === 'program_progress' && s.program) {
+        const progress = await computeProgramProgress(s.program.id);
+        return {
+          ...base,
+          program: {
+            name: s.program.name,
+            collected: Number(progress.collected),
+            target: Number(s.program.fundraisingTarget ?? BigInt(0)),
+            used: Number(progress.realized),
+            budget: Number(s.program.budget),
+          },
+        };
+      }
+      if (s.type === 'media') return { ...base, media_url: s.mediaPath ? `/api/files/${encodeURIComponent(s.mediaPath)}` : null };
+      if (s.type === 'announcement') return { ...base, announcement_text: s.announcementText ?? '' };
+      return base;
+    })
+  );
+
+  return {
+    generated_at: new Date().toISOString(),
+    mosque: {
+      name: mosque.name,
+      address: mosque.address,
+      // logoPath/qrisImagePath (lihat app/manajemen/pengaturan) SUDAH berupa URL lengkap
+      // (mis. "/api/files/nama.jpg") dari file-picker — bukan nama file polos, jangan dibungkus lagi.
+      logo_url: mosque.logoPath,
+      timezone: mosque.timezone,
+      qris_url: mosque.qrisImagePath,
+    },
+    duties: {
+      friday_khatib: await nextDutyPerson(mosqueId, 'friday_khatib'),
+      imam: await nextDutyPerson(mosqueId, 'imam'),
+      muadzin: await nextDutyPerson(mosqueId, 'muadzin'),
+      next_study: await nextStudy(mosqueId),
+    },
+    content_tickers: tickers.map((t) => ({
+      category: t.category,
+      arabic: t.arabicText,
+      latin: t.latinText,
+      translation: t.translation,
+    })),
+    settings: {
+      ticker_mode: settings?.tickerMode ?? 'fund_summary',
+      ticker_custom_text: settings?.tickerCustomText ?? null,
+      refresh_seconds: settings?.refreshSeconds ?? 60,
+    },
+    funds: funds.map((f, i) => ({ name: f.name, type: f.type, balance: Number(fundBalances[i]) })),
+    last_friday_infaq: infaqJumatLast
+      ? { date: infaqJumatLast.trxDate.toISOString().slice(0, 10), amount: Number(infaqJumatLast.amount) }
+      : null,
+    friday_report: fridayReport,
+    slides: slideData,
+  };
+}
