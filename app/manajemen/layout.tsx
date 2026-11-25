@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Suspense, useEffect } from 'react';
 import Link from 'next/link';
 import { Plus_Jakarta_Sans } from 'next/font/google';
-import { Users, Landmark, LogOut, Wallet, LayoutDashboard, FileText, Target, Boxes, CalendarDays, Tv } from 'lucide-react';
+import { Users, Landmark, LogOut, Wallet, LayoutDashboard, FileText, Target, Boxes, CalendarDays, Tv, Megaphone } from 'lucide-react';
 import { ManajemenAuthProvider, useManajemenAuth } from '@/lib/manajemen/auth-context';
 import { Button } from '@/components/ui/button';
 
@@ -19,6 +19,7 @@ const NAV = [
   { href: '/manajemen/aset', label: 'Aset & Inventaris', icon: Boxes },
   { href: '/manajemen/jadwal', label: 'Jadwal Petugas', icon: CalendarDays },
   { href: '/manajemen/tampilan', label: 'Tampilan TV', icon: Tv },
+  { href: '/manajemen/konten', label: 'Konten TV', icon: Megaphone },
   { href: '/manajemen/laporan', label: 'Laporan', icon: FileText },
   { href: '/manajemen/pengurus', label: 'Pengurus & Akses', icon: Users },
   { href: '/manajemen/pengaturan', label: 'Pengaturan Masjid', icon: Landmark },

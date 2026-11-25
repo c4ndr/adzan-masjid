@@ -65,6 +65,9 @@ model Mosque {
   contentTickers    ContentTicker[]
   displayDevices    DisplayDevice[]
   displayTheme      DisplayTheme?
+  announcements     Announcement[]
+  committeeMembers  MosqueCommittee[]
+  weeklyClasses     WeeklyClass[]
 
   @@map("mosques")
 }
@@ -427,6 +430,10 @@ enum DutyType {
   friday_khatib
   imam
   muadzin
+  // Di luar 4 tipe PRD bagian 5 — ditambah di Fase 3 unifikasi karena data petugas Jumat
+  // lama (Firestore) punya field "muroqi" dan ditampilkan di banner Jumat /display; tanpa ini
+  // informasi itu hilang saat Firestore dipensiunkan.
+  muroqi
   study
 }
 
@@ -587,4 +594,62 @@ model DisplayTheme {
   mosque Mosque @relation(fields: [mosqueId], references: [id])
 
   @@map("display_themes")
+}
+
+// 3 tabel di bawah: Fase 3 unifikasi (~/.claude/plans/melodic-puzzling-teacup.md), pindahan
+// collection Firestore "announcements", "pengurusMasjid", dan "jadwalKajian". Ketiganya konten
+// PUBLIK (tampil di TV), bukan data keuangan — tidak ada aturan bisnis bernomor, CRUD biasa.
+
+model Announcement {
+  id        BigInt   @id @default(autoincrement())
+  mosqueId  BigInt   @map("mosque_id")
+  text      String   @db.Text
+  isActive  Boolean  @default(true) @map("is_active")
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  mosque Mosque @relation(fields: [mosqueId], references: [id])
+
+  @@index([mosqueId])
+  @@map("announcements")
+}
+
+// Daftar nama pengurus yang DITAMPILKAN di TV — beda konsep dari `Member` (yang itu hak akses
+// ke sistem). Orang yang sama bisa ada di dua tabel, atau cuma di salah satunya.
+model MosqueCommittee {
+  id        BigInt   @id @default(autoincrement())
+  mosqueId  BigInt   @map("mosque_id")
+  name      String
+  role      String
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  mosque Mosque @relation(fields: [mosqueId], references: [id])
+
+  @@index([mosqueId])
+  @@map("mosque_committee")
+}
+
+// Kajian RUTIN MINGGUAN (tiap hari X) — beda dari DutySchedule type `study` yang terikat satu
+// tanggal spesifik. dayOfWeek pakai angka 0-6 ala JS getDay() (0 = Ahad/Minggu), bukan nama
+// hari, supaya pembandingan "kajian terdekat" di /display tidak bergantung string lokal.
+model WeeklyClass {
+  id        BigInt   @id @default(autoincrement())
+  mosqueId  BigInt   @map("mosque_id")
+  name      String
+  teacher   String?
+  dayOfWeek Int      @map("day_of_week")
+  time      String
+  place     String?
+  isActive  Boolean  @default(true) @map("is_active")
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  mosque Mosque @relation(fields: [mosqueId], references: [id])
+
+  @@index([mosqueId])
+  @@map("weekly_classes")
 }

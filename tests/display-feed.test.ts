@@ -71,6 +71,78 @@ describe('BR-51: feed tidak pernah mengirim data sensitif', () => {
   });
 });
 
+// Fase 3 unifikasi (~/.claude/plans/melodic-puzzling-teacup.md) — konten publik pindahan
+// Firestore: cuma yang AKTIF boleh ikut ke TV, dan urutannya ikut sortOrder.
+describe('Fase 3: konten publik (pengumuman/pengurus/kajian) di feed TV', () => {
+  it('pengumuman & kajian nonaktif tidak ikut dikirim ke TV', async () => {
+    const mosque = await makeMosque();
+    await prisma.announcement.createMany({
+      data: [
+        { mosqueId: mosque.id, text: 'Tampil', isActive: true, sortOrder: 0 },
+        { mosqueId: mosque.id, text: 'Disembunyikan', isActive: false, sortOrder: 1 },
+      ],
+    });
+    await prisma.weeklyClass.createMany({
+      data: [
+        { mosqueId: mosque.id, name: 'Kajian Aktif', dayOfWeek: 0, time: "Ba'da Subuh", isActive: true },
+        { mosqueId: mosque.id, name: 'Kajian Nonaktif', dayOfWeek: 1, time: '19.00', isActive: false },
+      ],
+    });
+
+    const feed = await buildDisplayFeed(mosque.id);
+    expect(feed?.announcements).toEqual(['Tampil']);
+    expect(feed?.weekly_classes.map((k) => k.name)).toEqual(['Kajian Aktif']);
+  });
+
+  it('pengurus masjid terkirim urut sortOrder', async () => {
+    const mosque = await makeMosque();
+    await prisma.mosqueCommittee.createMany({
+      data: [
+        { mosqueId: mosque.id, name: 'Bendahara B', role: 'Bendahara', sortOrder: 3 },
+        { mosqueId: mosque.id, name: 'Ketua A', role: 'Ketua DKM', sortOrder: 1 },
+      ],
+    });
+
+    const feed = await buildDisplayFeed(mosque.id);
+    expect(feed?.committee).toEqual([
+      { name: 'Ketua A', role: 'Ketua DKM' },
+      { name: 'Bendahara B', role: 'Bendahara' },
+    ]);
+  });
+
+  it('petugas Jumat hari ini terkirim (khatib/muroqi/muadzin), hari lain tidak', async () => {
+    const mosque = await makeMosque();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 10, 27, 8, 0)); // Jumat 27 Nov 2026
+
+    const today = new Date(Date.UTC(2026, 10, 27));
+    const otherDay = new Date(Date.UTC(2026, 10, 20));
+    await prisma.dutySchedule.createMany({
+      data: [
+        { mosqueId: mosque.id, type: 'friday_khatib', date: today, personName: 'Khatib Hari Ini' },
+        { mosqueId: mosque.id, type: 'muroqi', date: today, personName: 'Muroqi Hari Ini' },
+        { mosqueId: mosque.id, type: 'muadzin', date: today, personName: 'Muadzin Hari Ini' },
+        { mosqueId: mosque.id, type: 'friday_khatib', date: otherDay, personName: 'Khatib Pekan Lalu' },
+      ],
+    });
+
+    const feed = await buildDisplayFeed(mosque.id);
+    expect(feed?.duties.today_friday).toEqual({
+      khotib: 'Khatib Hari Ini',
+      muroqi: 'Muroqi Hari Ini',
+      muadzin: 'Muadzin Hari Ini',
+    });
+  });
+
+  it('tanpa jadwal petugas hari ini -> today_friday null', async () => {
+    const mosque = await makeMosque();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 10, 27, 8, 0));
+    const feed = await buildDisplayFeed(mosque.id);
+    expect(feed?.duties.today_friday).toBeNull();
+  });
+});
+
 describe('BR-52: rincian pengeluaran hanya tampil kalau saklar menyala', () => {
   it('saklar mati (default) -> expense_top_categories kosong walau ada pengeluaran', async () => {
     const mosque = await makeMosque(100_000_000);

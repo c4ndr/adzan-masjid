@@ -120,7 +120,12 @@ interface TvFeed {
     imam: string | null;
     muadzin: string | null;
     next_study: { title: string; person: string; when: string } | null;
+    today_friday: { khotib: string; muroqi: string; muadzin: string } | null;
   };
+  // Fase 3 unifikasi: pindahan Firestore announcements/pengurusMasjid/jadwalKajian.
+  announcements: string[];
+  committee: { name: string; role: string }[];
+  weekly_classes: { name: string; teacher: string | null; day_of_week: number; time: string; place: string | null }[];
   content_tickers: TvFeedContentTicker[];
   settings: {
     ticker_mode: 'fund_summary' | 'last_friday_infaq' | 'custom';
@@ -1287,14 +1292,23 @@ export default function DisplayPage() {
     return () => clearTimeout(t);
   }, []);
 
+  // Fase 3 unifikasi: pengumuman pindah sumber dari Firestore ke feed TV — bentuk state
+  // `announcements` DIPERTAHANKAN sama (Announcement[]) supaya pemakaiannya di bawah tidak berubah.
   useEffect(() => {
-    const q = query(collection(db, 'announcements'), orderBy('order', 'asc'));
-    const unsub = onSnapshot(q, (snap) => {
-      const all = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Announcement);
-      setAnnouncements(all.filter((a) => a.active));
-    });
-    return unsub;
-  }, []);
+    if (!tvFeed) return;
+    setAnnouncements(
+      tvFeed.announcements.map((text, i) => ({
+        id: `ann-${i}`,
+        text,
+        active: true,
+        startAt: null,
+        endAt: null,
+        order: i,
+        createdBy: '',
+        createdAt: 0,
+      }))
+    );
+  }, [tvFeed]);
 
   // Tahap 7 PRD: konten hadits/doa/niat/pengumuman pindah sumber dari Firestore "hadits"
   // ke MySQL content_tickers (lewat feed TV) — bentuk state `hadits` SENGAJA dipertahankan
@@ -1391,13 +1405,22 @@ export default function DisplayPage() {
     return unsub;
   }, []);
 
+  // Fase 3 unifikasi: petugas Jumat pindah ke duty_schedules MySQL (lewat feed). Feed cuma
+  // mengirim jadwal HARI INI (yang dibutuhkan banner Jumat), jadi array ini isinya 0 atau 1
+  // entri — bentuknya tetap PetugasJumat[] supaya `jumatIni` di bawah tidak perlu diubah.
+  // Dep `now?.toDateString()` (bukan `now`) — supaya efek ini cuma jalan saat TANGGAL berganti,
+  // bukan tiap detik ikut jam. (Tidak pakai variabel `dateKey` yang isinya sama karena itu
+  // dideklarasikan jauh di bawah — kena temporal dead zone saat dep array dievaluasi di sini.)
   useEffect(() => {
-    const q = query(collection(db, 'petugasJumat'), orderBy('date', 'desc'));
-    const unsub = onSnapshot(q, (snap) => {
-      setPetugasJumat(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as PetugasJumat));
-    });
-    return unsub;
-  }, []);
+    if (!now) return;
+    const duty = tvFeed?.duties.today_friday;
+    setPetugasJumat(
+      duty
+        ? [{ id: 'duty-today', date: now.getTime(), khotib: duty.khotib, muroqi: duty.muroqi, muadzin: duty.muadzin, createdBy: '', createdAt: 0 }]
+        : []
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tvFeed, now?.toDateString()]);
 
   useEffect(() => {
     const q = query(collection(db, 'slides'), orderBy('order', 'asc'));
@@ -1419,23 +1442,33 @@ export default function DisplayPage() {
     return unsub;
   }, []);
 
+  // Fase 3 unifikasi: pengurus masjid & jadwal kajian mingguan pindah sumber dari Firestore ke
+  // feed TV — bentuk state keduanya DIPERTAHANKAN sama supaya PengurusTable/KajianTable dan
+  // logika "kajian terdekat" di bawah tidak perlu diubah sama sekali.
   useEffect(() => {
-    const q = query(collection(db, 'pengurusMasjid'), orderBy('order', 'asc'));
-    const unsub = onSnapshot(q, (snap) => {
-      setPengurus(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as PengurusMasjid));
-    });
-    return unsub;
-  }, []);
+    if (!tvFeed) return;
+    setPengurus(
+      tvFeed.committee.map((c, i) => ({ id: `cm-${i}`, name: c.name, role: c.role, order: i, createdBy: '', createdAt: 0 }))
+    );
+  }, [tvFeed]);
 
   useEffect(() => {
-    const unsub = onSnapshot(collection(db, 'jadwalKajian'), (snap) => {
-      const all = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as JadwalKajian);
-      const active = all.filter((k) => k.active);
-      active.sort((a, b) => DAYS_OF_WEEK.indexOf(a.day) - DAYS_OF_WEEK.indexOf(b.day));
-      setKajian(active);
-    });
-    return unsub;
-  }, []);
+    if (!tvFeed) return;
+    setKajian(
+      tvFeed.weekly_classes.map((k, i) => ({
+        id: `wc-${i}`,
+        name: k.name,
+        teacher: k.teacher ?? '',
+        // day_of_week 0-6 ala getDay() -> nama hari, indeks DAYS_OF_WEEK memang 0 = Ahad.
+        day: DAYS_OF_WEEK[k.day_of_week] ?? 'Ahad',
+        time: k.time,
+        place: k.place ?? '',
+        active: true,
+        createdBy: '',
+        createdAt: 0,
+      }))
+    );
+  }, [tvFeed]);
 
   // Slide dengan jadwal jam manual (scheduleEnabled) hanya ikut rotasi selama jam tayangnya;
   // dicek ulang tiap detik karena bergantung pada `now`.

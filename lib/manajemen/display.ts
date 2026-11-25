@@ -106,6 +106,21 @@ async function nextDutyPerson(mosqueId: bigint, type: 'friday_khatib' | 'imam' |
   return row?.personName ?? null;
 }
 
+// Banner Jumat di layout classic/paper (app/display/page.tsx) butuh khatib+muroqi+muadzin untuk
+// HARI INI saja (bukan yang terdekat) — beda dari nextDutyPerson di atas.
+async function todayFridayDuty(mosqueId: bigint) {
+  const today = startOfTodayUtc();
+  const rows = await prisma.dutySchedule.findMany({
+    where: { mosqueId, date: today, type: { in: ['friday_khatib', 'muroqi', 'muadzin'] } },
+  });
+  if (rows.length === 0) return null;
+  return {
+    khotib: rows.find((r) => r.type === 'friday_khatib')?.personName ?? '',
+    muroqi: rows.find((r) => r.type === 'muroqi')?.personName ?? '',
+    muadzin: rows.find((r) => r.type === 'muadzin')?.personName ?? '',
+  };
+}
+
 async function nextStudy(mosqueId: bigint): Promise<{ title: string; person: string; when: string } | null> {
   const row = await prisma.dutySchedule.findFirst({
     where: { mosqueId, type: 'study', date: { gte: startOfTodayUtc() } },
@@ -154,7 +169,7 @@ function topCategories(
 // BR-51/BR-52: cuma data yang diizinkan PRD bagian 7 yang masuk sini — tidak ada transaksi
 // satuan, nama donatur, email, HP, atau bukti. BR-53: friday_report null di luar jendelanya.
 export async function buildDisplayFeed(mosqueId: bigint) {
-  const [mosque, settings, theme, funds, infaqJumatLast, tickers, slides] = await Promise.all([
+  const [mosque, settings, theme, funds, infaqJumatLast, tickers, slides, announcements, committee, weeklyClasses] = await Promise.all([
     prisma.mosque.findUnique({ where: { id: mosqueId } }),
     prisma.tvDisplaySettings.findUnique({ where: { mosqueId } }),
     prisma.displayTheme.findUnique({ where: { mosqueId } }),
@@ -168,6 +183,19 @@ export async function buildDisplayFeed(mosqueId: bigint) {
       where: { mosqueId, isActive: true },
       include: { program: true },
       orderBy: { sortOrder: 'asc' },
+    }),
+    // Fase 3 unifikasi: konten publik pindahan Firestore (announcements/pengurusMasjid/jadwalKajian).
+    prisma.announcement.findMany({
+      where: { mosqueId, isActive: true },
+      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+    }),
+    prisma.mosqueCommittee.findMany({
+      where: { mosqueId },
+      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+    }),
+    prisma.weeklyClass.findMany({
+      where: { mosqueId, isActive: true },
+      orderBy: [{ dayOfWeek: 'asc' }, { id: 'asc' }],
     }),
   ]);
 
@@ -278,7 +306,19 @@ export async function buildDisplayFeed(mosqueId: bigint) {
       imam: await nextDutyPerson(mosqueId, 'imam'),
       muadzin: await nextDutyPerson(mosqueId, 'muadzin'),
       next_study: await nextStudy(mosqueId),
+      // Khusus banner Jumat layout classic/paper — null kalau hari ini tidak ada jadwalnya.
+      today_friday: await todayFridayDuty(mosqueId),
     },
+    // Fase 3 unifikasi: konten publik pindahan Firestore.
+    announcements: announcements.map((a) => a.text),
+    committee: committee.map((c) => ({ name: c.name, role: c.role })),
+    weekly_classes: weeklyClasses.map((k) => ({
+      name: k.name,
+      teacher: k.teacher,
+      day_of_week: k.dayOfWeek,
+      time: k.time,
+      place: k.place,
+    })),
     content_tickers: tickers.map((t) => ({
       category: t.category,
       arabic: t.arabicText,

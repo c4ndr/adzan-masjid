@@ -10,8 +10,12 @@ export async function resetDb() {
   await prisma.transaction.deleteMany();
   await prisma.displaySlide.deleteMany();
   await prisma.tvDisplaySettings.deleteMany();
+  await prisma.displayTheme.deleteMany();
   await prisma.contentTicker.deleteMany();
   await prisma.displayDevice.deleteMany();
+  await prisma.announcement.deleteMany();
+  await prisma.mosqueCommittee.deleteMany();
+  await prisma.weeklyClass.deleteMany();
   await prisma.program.deleteMany();
   await prisma.category.deleteMany();
   await prisma.fund.deleteMany();
