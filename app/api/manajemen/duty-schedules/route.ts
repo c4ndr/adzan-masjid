@@ -6,7 +6,7 @@ import { writeAuditLog } from '@/lib/manajemen/audit';
 import { getClientIp } from '@/lib/manajemen/request-ip';
 import { utcDateOnly } from '@/lib/manajemen/date-utils';
 
-const TYPES = ['friday_khatib', 'imam', 'muadzin', 'study'] as const;
+const TYPES = ['friday_khatib', 'imam', 'muadzin', 'muroqi', 'study'] as const;
 
 function serialize(d: {
   id: bigint; type: string; date: Date; time: string | null; personName: string; title: string | null; notes: string | null;

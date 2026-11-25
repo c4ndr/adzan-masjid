@@ -7,12 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { FileText, Music, Trash2, Video } from 'lucide-react';
 import { toast } from 'sonner';
 
-interface FileItem {
-  name: string;
-  url: string;
-  type: 'image' | 'audio' | 'video' | 'other';
-  size: number;
-}
+interface FileItem { name: string; url: string; type: 'image' | 'audio' | 'video' | 'other'; size: number }
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -73,10 +68,8 @@ export default function FilesPage() {
   return (
     <div className="max-w-4xl space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold">File</h1>
-        <p className="text-muted-foreground">
-          Semua file yang pernah diupload ke folder display (gambar, audio, video, APK, dll).
-        </p>
+        <h1 className="text-2xl font-semibold" style={{ color: '#1A1D1A' }}>File</h1>
+        <p style={{ color: '#5B635C' }}>Semua file yang pernah diupload ke folder display (gambar, audio, video, APK, dll).</p>
       </div>
 
       <input ref={inputRef} type="file" onChange={handleUpload} className="hidden" />
@@ -85,44 +78,37 @@ export default function FilesPage() {
       </Button>
 
       {loading ? (
-        <p className="text-sm text-muted-foreground">Memuat...</p>
+        <p className="text-sm" style={{ color: '#5B635C' }}>Memuat...</p>
       ) : files.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Belum ada file.</p>
+        <p className="text-sm" style={{ color: '#5B635C' }}>Belum ada file.</p>
       ) : (
         <div className="space-y-2">
           {files.map((f) => (
-            <Card key={f.name}>
+            <Card key={f.name} style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
               <CardContent className="flex items-center gap-3 py-3">
-                <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted">
+                <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-md border" style={{ borderColor: '#E4E2D9', background: '#F6F5EF' }}>
                   {f.type === 'image' ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={f.url} alt={f.name} className="size-full object-cover" />
                   ) : f.type === 'video' ? (
-                    <Video className="size-5 text-muted-foreground" />
+                    <Video className="size-5" style={{ color: '#5B635C' }} />
                   ) : f.type === 'audio' ? (
-                    <Music className="size-5 text-muted-foreground" />
+                    <Music className="size-5" style={{ color: '#5B635C' }} />
                   ) : (
-                    <FileText className="size-5 text-muted-foreground" />
+                    <FileText className="size-5" style={{ color: '#5B635C' }} />
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <a
-                    href={f.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="block truncate text-sm font-medium hover:underline"
-                  >
+                  <a href={f.url} target="_blank" rel="noopener noreferrer" className="block truncate text-sm font-medium hover:underline" style={{ color: '#1A1D1A' }}>
                     {f.name}
                   </a>
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Badge variant="secondary" className="text-[10px]">
-                      {f.type}
-                    </Badge>
+                  <div className="flex items-center gap-2 text-xs" style={{ color: '#5B635C' }}>
+                    <Badge variant="secondary" className="text-[10px]">{f.type}</Badge>
                     {formatSize(f.size)}
                   </div>
                 </div>
                 <Button variant="ghost" size="icon" onClick={() => handleDelete(f)}>
-                  <Trash2 className="size-4 text-destructive" />
+                  <Trash2 className="size-4" style={{ color: '#9B2C1F' }} />
                 </Button>
               </CardContent>
             </Card>

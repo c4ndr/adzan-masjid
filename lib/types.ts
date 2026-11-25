@@ -1,12 +1,3 @@
-export type UserRole = 'admin' | 'pengurus';
-
-export interface AppUser {
-  uid: string;
-  email: string;
-  name: string;
-  role: UserRole;
-  createdAt: number;
-}
 
 export interface IqomahDelays {
   Fajr: number;

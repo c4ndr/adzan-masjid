@@ -4,14 +4,14 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Suspense, useEffect } from 'react';
 import Link from 'next/link';
 import { Plus_Jakarta_Sans } from 'next/font/google';
-import { Users, Landmark, LogOut, Wallet, LayoutDashboard, FileText, Target, Boxes, CalendarDays, Tv, Megaphone } from 'lucide-react';
+import { Users, Landmark, LogOut, Wallet, LayoutDashboard, FileText, Target, Boxes, CalendarDays, Tv, Megaphone, Folder, Smartphone } from 'lucide-react';
 import { ManajemenAuthProvider, useManajemenAuth } from '@/lib/manajemen/auth-context';
 import { Button } from '@/components/ui/button';
 
 const plusJakarta = Plus_Jakarta_Sans({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800'] });
 
-// Menu cuma yang sudah dibangun (Tahap 1-7, semua tahap PRD) — sisa audit keamanan
-// Tahap 8 tidak butuh menu baru.
+// Fase 5 unifikasi (~/.claude/plans/melodic-puzzling-teacup.md): "File" & "Download APK"
+// pindahan dari Panel Admin lama (sekarang dihapus total) — satu-satunya sistem tersisa.
 const NAV = [
   { href: '/manajemen', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/manajemen/keuangan', label: 'Keuangan & Pos Dana', icon: Wallet },
@@ -21,6 +21,8 @@ const NAV = [
   { href: '/manajemen/tampilan', label: 'Tampilan TV', icon: Tv },
   { href: '/manajemen/konten', label: 'Konten TV', icon: Megaphone },
   { href: '/manajemen/laporan', label: 'Laporan', icon: FileText },
+  { href: '/manajemen/files', label: 'File', icon: Folder },
+  { href: '/manajemen/apk', label: 'Download APK', icon: Smartphone },
   { href: '/manajemen/pengurus', label: 'Pengurus & Akses', icon: Users },
   { href: '/manajemen/pengaturan', label: 'Pengaturan Masjid', icon: Landmark },
 ];

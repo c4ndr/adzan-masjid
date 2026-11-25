@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
 
-type DutyType = 'friday_khatib' | 'imam' | 'muadzin' | 'study';
+type DutyType = 'friday_khatib' | 'imam' | 'muadzin' | 'muroqi' | 'study';
 interface DutyItem {
   id: string;
   type: DutyType;
@@ -25,6 +25,9 @@ const TYPE_LABEL: Record<DutyType, string> = {
   friday_khatib: 'Khatib Jumat',
   imam: 'Imam',
   muadzin: 'Muadzin',
+  // Fase 5 unifikasi: pindahan "Petugas Jumat" lama (/admin/jumat, sekarang dihapus) — field
+  // "muroqi" tidak ada di 4 tipe PRD asli, ditambah Fase 3 supaya data lama tidak hilang.
+  muroqi: 'Muroqi',
   study: 'Kajian',
 };
 

@@ -68,6 +68,7 @@ model Mosque {
   announcements     Announcement[]
   committeeMembers  MosqueCommittee[]
   weeklyClasses     WeeklyClass[]
+  apkRelease        ApkRelease?
 
   @@map("mosques")
 }
@@ -660,4 +661,21 @@ model WeeklyClass {
 
   @@index([mosqueId])
   @@map("weekly_classes")
+}
+
+// Fase 5 unifikasi (~/.claude/plans/melodic-puzzling-teacup.md): pindahan Firestore
+// settings/apk — versi APK Android TV yang sedang aktif diunduh. Satu baris per masjid,
+// sama pola dengan DisplayTheme/TvDisplaySettings. filePath di folder PUBLIK yang sama
+// dengan /api/files (bukan folder privat lampiran) — ini memang file yang boleh diunduh bebas.
+model ApkRelease {
+  id         BigInt   @id @default(autoincrement())
+  mosqueId   BigInt   @unique @map("mosque_id")
+  filePath   String   @map("file_path")
+  fileName   String   @map("file_name")
+  version    String
+  uploadedAt DateTime @default(now()) @map("uploaded_at")
+
+  mosque Mosque @relation(fields: [mosqueId], references: [id])
+
+  @@map("apk_releases")
 }

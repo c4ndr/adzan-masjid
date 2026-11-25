@@ -5,7 +5,7 @@ import { requireAction } from '@/lib/manajemen/guard';
 import { writeAuditLog } from '@/lib/manajemen/audit';
 import { getClientIp } from '@/lib/manajemen/request-ip';
 
-const TYPES = ['friday_khatib', 'imam', 'muadzin', 'study'] as const;
+const TYPES = ['friday_khatib', 'imam', 'muadzin', 'muroqi', 'study'] as const;
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const user = await getCurrentUser();
