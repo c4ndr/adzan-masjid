@@ -7,6 +7,7 @@ import {
   verifyDeviceToken,
   isFeedRateLimited,
   buildDisplayFeed,
+  guessMediaType,
 } from '@/lib/manajemen/display';
 
 beforeEach(resetDb);
@@ -140,6 +141,54 @@ describe('Fase 3: konten publik (pengumuman/pengurus/kajian) di feed TV', () => 
     vi.setSystemTime(new Date(2026, 10, 27, 8, 0));
     const feed = await buildDisplayFeed(mosque.id);
     expect(feed?.duties.today_friday).toBeNull();
+  });
+});
+
+// Fase 4 unifikasi — slide media (pindahan Firestore collection "slides"): label dan jadwal
+// jam tayang manual dikirim apa adanya di feed, tipe media ditebak dari ekstensi file.
+describe('Fase 4: slide media di feed TV', () => {
+  it('guessMediaType: video dari ekstensi dikenali, selain itu dianggap gambar', () => {
+    expect(guessMediaType('foo.mp4')).toBe('video');
+    expect(guessMediaType('foo.MOV')).toBe('video');
+    expect(guessMediaType('foo.jpg')).toBe('image');
+    expect(guessMediaType('foo.png')).toBe('image');
+  });
+
+  it('slide media nonaktif tidak ikut terkirim ke TV', async () => {
+    const mosque = await makeMosque();
+    await prisma.displaySlide.create({
+      data: { mosqueId: mosque.id, type: 'media', isActive: false, mediaPath: 'nonaktif.jpg' },
+    });
+    const feed = await buildDisplayFeed(mosque.id);
+    expect(feed?.slides).toEqual([]);
+  });
+
+  it('label dan jadwal jam tayang manual dikirim apa adanya', async () => {
+    const mosque = await makeMosque();
+    await prisma.displaySlide.create({
+      data: {
+        mosqueId: mosque.id,
+        type: 'media',
+        mediaPath: 'qris-pembangunan.mp4',
+        label: 'QRIS Donasi Pembangunan',
+        scheduleEnabled: true,
+        startTime: '18:00',
+        endTime: '20:00',
+      },
+    });
+    const feed = await buildDisplayFeed(mosque.id);
+    expect(feed?.slides).toEqual([
+      {
+        type: 'media',
+        duration_seconds: 15,
+        media_url: '/api/files/qris-pembangunan.mp4',
+        media_type: 'video',
+        label: 'QRIS Donasi Pembangunan',
+        schedule_enabled: true,
+        start_time: '18:00',
+        end_time: '20:00',
+      },
+    ]);
   });
 });
 

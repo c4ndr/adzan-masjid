@@ -41,6 +41,12 @@ async function uniqueFileName(dir: string, desiredName: string): Promise<string>
   return candidate;
 }
 
+// Dipakai feed TV & API admin buat tahu tipe media dari ekstensi file — sama pola dengan
+// guessMediaType di app/admin/slide/page.tsx (Firestore lama) yang sedang dipensiunkan.
+export function guessMediaType(path: string): 'image' | 'video' {
+  return /\.(mp4|webm|mov|mkv)$/i.test(path) ? 'video' : 'image';
+}
+
 export async function saveDisplayMedia(file: File): Promise<{ fileName: string } | { error: string }> {
   const ext = path.extname(file.name).toLowerCase();
   if (!MEDIA_EXT.has(ext)) return { error: 'Tipe file tidak didukung. Hanya gambar atau video.' };
@@ -243,7 +249,17 @@ export async function buildDisplayFeed(mosqueId: bigint) {
           },
         };
       }
-      if (s.type === 'media') return { ...base, media_url: s.mediaPath ? `/api/files/${encodeURIComponent(s.mediaPath)}` : null };
+      if (s.type === 'media') {
+        return {
+          ...base,
+          media_url: s.mediaPath ? `/api/files/${encodeURIComponent(s.mediaPath)}` : null,
+          media_type: s.mediaPath ? guessMediaType(s.mediaPath) : null,
+          label: s.label,
+          schedule_enabled: s.scheduleEnabled,
+          start_time: s.startTime,
+          end_time: s.endTime,
+        };
+      }
       if (s.type === 'announcement') return { ...base, announcement_text: s.announcementText ?? '' };
       return base;
     })

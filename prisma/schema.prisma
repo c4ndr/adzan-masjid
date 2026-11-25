@@ -516,6 +516,14 @@ model DisplaySlide {
   programId        BigInt?          @map("program_id")
   mediaPath        String?          @map("media_path")
   announcementText String?          @map("announcement_text") @db.Text
+  // Fase 4 unifikasi (~/.claude/plans/melodic-puzzling-teacup.md): khusus type `media`,
+  // pindahan Firestore collection "slides" (label + jadwal jam tayang manual). Slide video
+  // SELALU loop/berdurasi sendiri (lihat MediaSlide), jadi durationSeconds-nya tidak dipakai
+  // untuk media — hanya dipakai 5 type lain yang sudah ada sejak Tahap 7.
+  label            String?
+  scheduleEnabled  Boolean          @default(false) @map("schedule_enabled")
+  startTime        String?          @map("start_time")
+  endTime          String?          @map("end_time")
   createdAt        DateTime         @default(now()) @map("created_at")
   updatedAt        DateTime         @updatedAt @map("updated_at")
 

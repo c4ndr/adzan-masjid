@@ -20,7 +20,8 @@ interface Device { id: string; name: string; lastSeenAt: string | null; online: 
 type SlideType = 'media' | 'friday_report' | 'program_progress' | 'fund_balances' | 'qris' | 'announcement';
 interface SlideItem {
   id: string; type: SlideType; isActive: boolean; sortOrder: number; durationSeconds: number;
-  programId: string | null; mediaUrl: string | null; announcementText: string | null;
+  programId: string | null; mediaUrl: string | null; mediaType: 'image' | 'video' | null; announcementText: string | null;
+  label: string | null; scheduleEnabled: boolean; startTime: string | null; endTime: string | null;
 }
 type TickerCategory = 'hadith' | 'prayer' | 'intention' | 'announcement';
 interface TickerItem { id: string; category: TickerCategory; arabicText: string | null; latinText: string | null; translation: string; isActive: boolean }
@@ -119,6 +120,10 @@ export default function TampilanTvPage() {
   const [slideAnnouncement, setSlideAnnouncement] = useState('');
   const [slideDuration, setSlideDuration] = useState('15');
   const [slideFile, setSlideFile] = useState<File | null>(null);
+  const [slideLabel, setSlideLabel] = useState('');
+  const [slideScheduleEnabled, setSlideScheduleEnabled] = useState(false);
+  const [slideStartTime, setSlideStartTime] = useState('18:00');
+  const [slideEndTime, setSlideEndTime] = useState('20:00');
   const [addingSlide, setAddingSlide] = useState(false);
 
   const [tickerCategory, setTickerCategory] = useState<TickerCategory>('hadith');
@@ -247,13 +252,22 @@ export default function TampilanTvPage() {
       formData.append('durationSeconds', slideDuration);
       if (slideType === 'program_progress') formData.append('programId', slideProgramId);
       if (slideType === 'announcement') formData.append('announcementText', slideAnnouncement);
-      if (slideType === 'media' && slideFile) formData.append('file', slideFile);
+      if (slideType === 'media' && slideFile) {
+        formData.append('file', slideFile);
+        formData.append('label', slideLabel);
+        formData.append('scheduleEnabled', slideScheduleEnabled ? '1' : '0');
+        if (slideScheduleEnabled) {
+          formData.append('startTime', slideStartTime);
+          formData.append('endTime', slideEndTime);
+        }
+      }
 
       const res = await fetch('/api/manajemen/display-slides', { method: 'POST', body: formData });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Gagal menambah slide');
       toast.success('Slide ditambahkan');
       setSlideProgramId(''); setSlideAnnouncement(''); setSlideFile(null); setSlideDuration('15');
+      setSlideLabel(''); setSlideScheduleEnabled(false); setSlideStartTime('18:00'); setSlideEndTime('20:00');
       load();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Gagal menambah slide');
@@ -267,6 +281,14 @@ export default function TampilanTvPage() {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ isActive }),
     });
     if (!res.ok) return toast.error('Gagal mengubah slide');
+    load();
+  }
+
+  async function updateSlideSchedule(id: string, patch: { scheduleEnabled?: boolean; startTime?: string; endTime?: string }) {
+    const res = await fetch(`/api/manajemen/display-slides/${id}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
+    });
+    if (!res.ok) return toast.error('Gagal mengubah jam tayang');
     load();
   }
 
@@ -396,10 +418,31 @@ export default function TampilanTvPage() {
                 </div>
               )}
               {slideType === 'media' && (
-                <div className="space-y-2">
-                  <Label>File (gambar/video)</Label>
-                  <input type="file" accept="image/*,video/mp4,video/webm" onChange={(e) => setSlideFile(e.target.files?.[0] ?? null)} />
-                </div>
+                <>
+                  <div className="space-y-2">
+                    <Label>File (gambar/video)</Label>
+                    <input type="file" accept="image/*,video/mp4,video/webm" onChange={(e) => setSlideFile(e.target.files?.[0] ?? null)} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Label (opsional)</Label>
+                    <Input placeholder="mis. QRIS Donasi Pembangunan" value={slideLabel} onChange={(e) => setSlideLabel(e.target.value)} />
+                  </div>
+                  <div className="space-y-2 rounded-lg border p-3" style={{ borderColor: '#E4E2D9' }}>
+                    <div className="flex items-center justify-between">
+                      <Label>Atur jam tayang manual</Label>
+                      <Switch checked={slideScheduleEnabled} onCheckedChange={setSlideScheduleEnabled} />
+                    </div>
+                    {slideScheduleEnabled ? (
+                      <div className="flex items-center gap-2">
+                        <Input type="time" className="w-32" value={slideStartTime} onChange={(e) => setSlideStartTime(e.target.value)} />
+                        <span className="text-sm" style={{ color: '#5B635C' }}>sampai</span>
+                        <Input type="time" className="w-32" value={slideEndTime} onChange={(e) => setSlideEndTime(e.target.value)} />
+                      </div>
+                    ) : (
+                      <p className="text-xs" style={{ color: '#5B635C' }}>Tidak diatur — slide tampil kapan saja selama aktif.</p>
+                    )}
+                  </div>
+                </>
               )}
               {slideType === 'announcement' && (
                 <div className="space-y-2">
@@ -420,17 +463,36 @@ export default function TampilanTvPage() {
           <div className="space-y-2">
             {slides.map((s, i) => (
               <Card key={s.id} style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
-                <CardContent className="flex items-center justify-between gap-2 py-3">
-                  <div>
-                    <p style={{ color: '#1A1D1A' }}>{SLIDE_TYPE_LABEL[s.type]}</p>
-                    <p className="text-xs" style={{ color: '#5B635C' }}>Durasi {s.durationSeconds}s</p>
+                <CardContent className="space-y-3 py-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p style={{ color: '#1A1D1A' }}>{SLIDE_TYPE_LABEL[s.type]}{s.label ? ` — ${s.label}` : ''}</p>
+                      <p className="text-xs" style={{ color: '#5B635C' }}>
+                        {s.type === 'media' ? (s.mediaType === 'video' ? 'Video' : 'Gambar') : `Durasi ${s.durationSeconds}s`}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <Button variant="outline" size="sm" disabled={i === 0} onClick={() => moveSlide(i, -1)}>↑</Button>
+                      <Button variant="outline" size="sm" disabled={i === slides.length - 1} onClick={() => moveSlide(i, 1)}>↓</Button>
+                      <Switch checked={s.isActive} onCheckedChange={(v) => toggleSlide(s.id, v)} />
+                      <Button variant="outline" size="sm" onClick={() => deleteSlide(s.id)}>Hapus</Button>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <Button variant="outline" size="sm" disabled={i === 0} onClick={() => moveSlide(i, -1)}>↑</Button>
-                    <Button variant="outline" size="sm" disabled={i === slides.length - 1} onClick={() => moveSlide(i, 1)}>↓</Button>
-                    <Switch checked={s.isActive} onCheckedChange={(v) => toggleSlide(s.id, v)} />
-                    <Button variant="outline" size="sm" onClick={() => deleteSlide(s.id)}>Hapus</Button>
-                  </div>
+                  {s.type === 'media' && (
+                    <div className="flex items-center gap-3 border-t pt-3" style={{ borderColor: '#E4E2D9' }}>
+                      <Label className="shrink-0 text-xs">Jam tayang manual</Label>
+                      <Switch checked={s.scheduleEnabled} onCheckedChange={(v) => updateSlideSchedule(s.id, { scheduleEnabled: v })} />
+                      {s.scheduleEnabled ? (
+                        <div className="flex items-center gap-2">
+                          <Input type="time" className="w-32" value={s.startTime ?? '18:00'} onChange={(e) => updateSlideSchedule(s.id, { startTime: e.target.value })} />
+                          <span className="text-xs" style={{ color: '#5B635C' }}>sampai</span>
+                          <Input type="time" className="w-32" value={s.endTime ?? '20:00'} onChange={(e) => updateSlideSchedule(s.id, { endTime: e.target.value })} />
+                        </div>
+                      ) : (
+                        <p className="text-xs" style={{ color: '#5B635C' }}>Tampil kapan saja selama aktif</p>
+                      )}
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             ))}

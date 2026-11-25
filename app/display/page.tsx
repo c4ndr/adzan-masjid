@@ -2,9 +2,7 @@
 
 import { Fredoka } from 'next/font/google';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { doc, onSnapshot, collection, query, orderBy } from 'firebase/firestore';
 import { Landmark } from 'lucide-react';
-import { db } from '@/lib/firebase';
 import type {
   MosqueConfig,
   DisplaySettings,
@@ -12,7 +10,6 @@ import type {
   Announcement,
   ContentCategory,
   Hadits,
-  KasEntry,
   PetugasJumat,
   Slide,
   PengurusMasjid,
@@ -96,6 +93,12 @@ interface TvFeedSlide {
   duration_seconds: number;
   program?: TvFeedProgram;
   media_url?: string | null;
+  // Fase 4 unifikasi: pindahan Firestore collection "slides" — khusus type 'media'.
+  media_type?: 'image' | 'video' | null;
+  label?: string | null;
+  schedule_enabled?: boolean;
+  start_time?: string | null;
+  end_time?: string | null;
   announcement_text?: string;
 }
 
@@ -1218,7 +1221,6 @@ export default function DisplayPage() {
   const [settings, setSettings] = useState<DisplaySettings>(DEFAULT_SETTINGS);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [hadits, setHadits] = useState<Hadits[]>([]);
-  const [kas, setKas] = useState<KasEntry[]>([]);
   const [petugasJumat, setPetugasJumat] = useState<PetugasJumat[]>([]);
   const [slides, setSlides] = useState<Slide[]>([]);
   const [pengurus, setPengurus] = useState<PengurusMasjid[]>([]);
@@ -1397,14 +1399,6 @@ export default function DisplayPage() {
     };
   }, [deviceToken]);
 
-  useEffect(() => {
-    const q = query(collection(db, 'kas'), orderBy('date', 'desc'));
-    const unsub = onSnapshot(q, (snap) => {
-      setKas(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as KasEntry));
-    });
-    return unsub;
-  }, []);
-
   // Fase 3 unifikasi: petugas Jumat pindah ke duty_schedules MySQL (lewat feed). Feed cuma
   // mengirim jadwal HARI INI (yang dibutuhkan banner Jumat), jadi array ini isinya 0 atau 1
   // entri — bentuknya tetap PetugasJumat[] supaya `jumatIni` di bawah tidak perlu diubah.
@@ -1422,25 +1416,29 @@ export default function DisplayPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tvFeed, now?.toDateString()]);
 
+  // Fase 4 unifikasi: slide media (gambar/video + jadwal jam tayang manual) pindah sumber dari
+  // Firestore "slides" ke feed TV — bentuk state `slides` DIPERTAHANKAN sama (Slide[]) supaya
+  // visibleSlides/isSlideScheduledNow/MediaSlide di bawah tidak perlu diubah sama sekali. Feed
+  // cuma mengirim slide yang isActive (dicek di buildDisplayFeed), jadi tidak perlu filter lagi.
   useEffect(() => {
-    const q = query(collection(db, 'slides'), orderBy('order', 'asc'));
-    const unsub = onSnapshot(q, (snap) => {
-      const all = snap.docs.map((d) => {
-        const data = d.data() as Partial<Slide> & { imageUrl?: string };
-        return {
-          id: d.id,
-          ...data,
-          mediaUrl: data.mediaUrl ?? data.imageUrl ?? '',
-          mediaType: data.mediaType ?? 'image',
-          scheduleEnabled: data.scheduleEnabled ?? false,
-          startTime: data.startTime ?? '',
-          endTime: data.endTime ?? '',
-        } as Slide;
-      });
-      setSlides(all.filter((s) => s.active));
-    });
-    return unsub;
-  }, []);
+    if (!tvFeed) return;
+    const media = tvFeed.slides.filter((s) => s.type === 'media' && s.media_url);
+    setSlides(
+      media.map((s, i) => ({
+        id: `media-${i}`,
+        mediaUrl: s.media_url ?? '',
+        mediaType: s.media_type ?? 'image',
+        label: s.label ?? '',
+        active: true,
+        order: i,
+        createdBy: '',
+        createdAt: 0,
+        scheduleEnabled: s.schedule_enabled ?? false,
+        startTime: s.start_time ?? '',
+        endTime: s.end_time ?? '',
+      }))
+    );
+  }, [tvFeed]);
 
   // Fase 3 unifikasi: pengurus masjid & jadwal kajian mingguan pindah sumber dari Firestore ke
   // feed TV — bentuk state keduanya DIPERTAHANKAN sama supaya PengurusTable/KajianTable dan
@@ -1629,22 +1627,15 @@ export default function DisplayPage() {
     return () => clearInterval(id);
   }, [settings.backgroundType, settings.backgroundImages, settings.backgroundSlideshowIntervalSec]);
 
-  const saldo = useMemo(
-    () => kas.reduce((sum, e) => sum + (e.type === 'in' ? e.amount : -e.amount), 0),
-    [kas]
-  );
-
+  // Fase 4 unifikasi: ticker kas layout classic/paper pindah dari Firestore collection "kas"
+  // (ledger uji coba, sudah usang) ke saldo pos dana ASLI (tvFeed.funds, sistem keuangan PRD) —
+  // cuma total per pos dana, BUKAN rincian transaksi satuan (BR-51: tidak ada data transaksi
+  // per baris yang boleh tampil di TV, beda dari ledger lama yang menampilkan tiap transaksi).
   const kasText = useMemo(() => {
-    if (kas.length === 0) return '';
-    const items = kas.map(
-      (e) =>
-        `${e.type === 'in' ? 'Masuk' : 'Keluar'} ${new Date(e.date).toLocaleDateString('id-ID', {
-          day: 'numeric',
-          month: 'short',
-        })} - ${e.description}: ${IDR.format(e.amount)}`
-    );
-    return `Kas Masjid — Total Saldo: ${IDR.format(saldo)}     •     ${items.join('     •     ')}`;
-  }, [kas, saldo]);
+    if (!tvFeed || tvFeed.funds.length === 0) return '';
+    const items = tvFeed.funds.map((f) => `${f.name}: ${IDR.format(f.balance)}`);
+    return `Kas Masjid — ${items.join('     •     ')}`;
+  }, [tvFeed]);
   const kasMarqueeDurationSec = Math.max(20, kasText.length * 0.15);
 
   const jumatIni = useMemo(() => {

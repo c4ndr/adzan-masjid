@@ -22,6 +22,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (Number.isFinite(Number(body?.sortOrder))) data.sortOrder = Math.round(Number(body.sortOrder));
   if (Number.isFinite(Number(body?.durationSeconds))) data.durationSeconds = Math.max(1, Math.round(Number(body.durationSeconds)));
   if (typeof body?.announcementText === 'string' || body?.announcementText === null) data.announcementText = body?.announcementText ?? null;
+  if (typeof body?.label === 'string' || body?.label === null) data.label = body?.label?.trim?.() || null;
+  if (typeof body?.scheduleEnabled === 'boolean') data.scheduleEnabled = body.scheduleEnabled;
+  if (typeof body?.startTime === 'string' || body?.startTime === null) data.startTime = body?.startTime || null;
+  if (typeof body?.endTime === 'string' || body?.endTime === null) data.endTime = body?.endTime || null;
 
   if (Object.keys(data).length === 0) return NextResponse.json({ error: 'Tidak ada perubahan' }, { status: 400 });
 

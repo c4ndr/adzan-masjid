@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getCurrentUser } from '@/lib/manajemen/session';
 import { requireAction } from '@/lib/manajemen/guard';
-import { saveDisplayMedia } from '@/lib/manajemen/display';
+import { saveDisplayMedia, guessMediaType } from '@/lib/manajemen/display';
 import { writeAuditLog } from '@/lib/manajemen/audit';
 import { getClientIp } from '@/lib/manajemen/request-ip';
 import type { DisplaySlideType } from '@prisma/client';
@@ -12,6 +12,7 @@ const TYPES = ['media', 'friday_report', 'program_progress', 'fund_balances', 'q
 function serialize(s: {
   id: bigint; type: string; isActive: boolean; sortOrder: number; durationSeconds: number;
   programId: bigint | null; mediaPath: string | null; announcementText: string | null;
+  label: string | null; scheduleEnabled: boolean; startTime: string | null; endTime: string | null;
 }) {
   return {
     id: s.id.toString(),
@@ -21,7 +22,12 @@ function serialize(s: {
     durationSeconds: s.durationSeconds,
     programId: s.programId?.toString() ?? null,
     mediaUrl: s.mediaPath ? `/api/files/${encodeURIComponent(s.mediaPath)}` : null,
+    mediaType: s.mediaPath ? guessMediaType(s.mediaPath) : null,
     announcementText: s.announcementText,
+    label: s.label,
+    scheduleEnabled: s.scheduleEnabled,
+    startTime: s.startTime,
+    endTime: s.endTime,
   };
 }
 
@@ -70,6 +76,11 @@ export async function POST(req: NextRequest) {
   const durationRaw = formData!.get('durationSeconds');
   const sortOrder = await prisma.displaySlide.count({ where: { mosqueId } });
 
+  const scheduleEnabled = formData!.get('scheduleEnabled') === '1';
+  const startTime = formData!.get('startTime');
+  const endTime = formData!.get('endTime');
+  const label = formData!.get('label');
+
   const slide = await prisma.displaySlide.create({
     data: {
       mosqueId,
@@ -79,6 +90,10 @@ export async function POST(req: NextRequest) {
       programId: programIdRaw ? BigInt(programIdRaw as string) : null,
       mediaPath,
       announcementText: typeof formData!.get('announcementText') === 'string' ? (formData!.get('announcementText') as string) : null,
+      label: typeof label === 'string' ? label.trim() || null : null,
+      scheduleEnabled: type === 'media' ? scheduleEnabled : false,
+      startTime: type === 'media' && scheduleEnabled && typeof startTime === 'string' ? startTime : null,
+      endTime: type === 'media' && scheduleEnabled && typeof endTime === 'string' ? endTime : null,
     },
   });
 
