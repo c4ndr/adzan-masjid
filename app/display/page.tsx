@@ -54,7 +54,8 @@ const CARD_PRAYER_ORDER: { key: keyof PrayerTimes; label: string }[] = [
 ];
 
 // Bentuk minimal GET /api/display/feed (bagian 7 PRD Tahap 7) — cuma field yang benar-benar
-// dipakai di halaman ini (hadits/doa/niat/pengumuman, kartu Khatib/Kajian, ticker INFO).
+// dipakai di halaman ini (hadits/doa/niat/pengumuman, kartu Khatib/Kajian, ticker INFO,
+// dan 4 slide finansial baru: Laporan Jumat/Progres Program/Saldo Pos Dana/QRIS).
 const TV_TOKEN_STORAGE_KEY = 'adzan_tv_token';
 
 interface TvFeedContentTicker {
@@ -64,7 +65,42 @@ interface TvFeedContentTicker {
   translation: string;
 }
 
+interface TvFeedFund {
+  name: string;
+  type: 'operational' | 'restricted';
+  balance: number;
+}
+
+interface TvFeedFridayReport {
+  period_start: string;
+  period_end: string;
+  opening_balance: number;
+  income: number;
+  expense: number;
+  closing_balance: number;
+  income_top_categories: { name: string; amount: number }[];
+  expense_top_categories: { name: string; amount: number }[];
+  restricted_funds: { name: string; balance: number }[];
+}
+
+interface TvFeedProgram {
+  name: string;
+  collected: number;
+  target: number;
+  used: number;
+  budget: number;
+}
+
+interface TvFeedSlide {
+  type: 'media' | 'friday_report' | 'program_progress' | 'fund_balances' | 'qris' | 'announcement';
+  duration_seconds: number;
+  program?: TvFeedProgram;
+  media_url?: string | null;
+  announcement_text?: string;
+}
+
 interface TvFeed {
+  mosque: { qris_url: string | null };
   duties: {
     friday_khatib: string | null;
     imam: string | null;
@@ -77,8 +113,10 @@ interface TvFeed {
     ticker_custom_text: string | null;
     refresh_seconds: number;
   };
-  funds: { name: string; type: 'operational' | 'restricted'; balance: number }[];
+  funds: TvFeedFund[];
   last_friday_infaq: { date: string; amount: number } | null;
+  friday_report: TvFeedFridayReport | null;
+  slides: TvFeedSlide[];
 }
 
 const TV_FEED_CATEGORY_MAP: Record<TvFeedContentTicker['category'], ContentCategory> = {
@@ -88,7 +126,19 @@ const TV_FEED_CATEGORY_MAP: Record<TvFeedContentTicker['category'], ContentCateg
   announcement: 'pengumuman',
 };
 
-type StageItem = { kind: 'slide'; slide: Slide } | { kind: 'pengurus' } | { kind: 'kajian' };
+// 5 kind terakhir (friday_report s.d. announcement) dari display_slides MySQL (Tahap 7) —
+// slide "media" dari tabel yang sama SENGAJA belum ikut rotasi di sini: slide media Firestore
+// lama (collection "slides", dikelola /admin/slide) sudah mencakup kebutuhan itu dengan
+// penjadwalan jam tayang yang belum ada di tabel baru. Lihat laporan ke pemilik.
+type StageItem =
+  | { kind: 'slide'; slide: Slide }
+  | { kind: 'pengurus' }
+  | { kind: 'kajian' }
+  | { kind: 'friday_report'; durationSeconds: number; report: TvFeedFridayReport }
+  | { kind: 'program_progress'; durationSeconds: number; program: TvFeedProgram }
+  | { kind: 'fund_balances'; durationSeconds: number; funds: TvFeedFund[] }
+  | { kind: 'qris'; durationSeconds: number; url: string }
+  | { kind: 'tv_announcement'; durationSeconds: number; text: string };
 
 const IDR = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
 
@@ -319,6 +369,127 @@ function KajianTable({
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+// 4 kartu di bawah (Tahap 7 PRD bagian 6.10) sengaja dibuat dengan gaya mandiri yang sama
+// dengan PengurusTable/KajianTable di atas (bukan ikut sistem token tema ThemedStage) —
+// kartu-kartu ini dirender lewat ActiveStageOverlay yang MENIMPA layar apa pun (termasuk
+// tema "Tema Lengkap"), jadi tidak bisa ikut warna token tema aktif.
+function FridayReportCard({ report, accentColor }: { report: TvFeedFridayReport; accentColor: string }) {
+  const periodLabel = `${new Date(report.period_start).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })} – ${new Date(report.period_end).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}`;
+  const topIncome = report.income_top_categories[0]?.name;
+  const topExpense = report.expense_top_categories[0]?.name;
+  return (
+    <div className="w-[38rem] overflow-hidden rounded-2xl border border-white/15 shadow-xl">
+      <div className="py-3 text-center text-2xl font-semibold text-black" style={{ backgroundColor: accentColor }}>
+        Laporan Keuangan Pekan Ini
+      </div>
+      <div className="space-y-3 bg-black/70 p-6">
+        <p className="text-center text-sm text-white/60">{periodLabel}</p>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="rounded-xl bg-white/10 p-3 text-center">
+            <p className="text-xs text-white/60">Saldo Jumat Lalu</p>
+            <p className="text-xl font-bold">{IDR.format(report.opening_balance)}</p>
+          </div>
+          <div className="rounded-xl bg-white/10 p-3 text-center">
+            <p className="text-xs text-white/60">Saldo Hari Ini</p>
+            <p className="text-xl font-bold" style={{ color: accentColor }}>{IDR.format(report.closing_balance)}</p>
+          </div>
+          <div className="rounded-xl bg-white/10 p-3 text-center">
+            <p className="text-xs text-white/60">Pemasukan{topIncome ? ` (${topIncome})` : ''}</p>
+            <p className="text-xl font-bold text-emerald-400">+{IDR.format(report.income)}</p>
+          </div>
+          <div className="rounded-xl bg-white/10 p-3 text-center">
+            <p className="text-xs text-white/60">Pengeluaran{topExpense ? ` (${topExpense})` : ''}</p>
+            <p className="text-xl font-bold text-red-400">-{IDR.format(report.expense)}</p>
+          </div>
+        </div>
+        {report.restricted_funds.length > 0 && (
+          <div className="rounded-xl bg-white/10 p-3">
+            <p className="mb-1 text-xs uppercase tracking-wide text-white/60">Dana Terikat</p>
+            {report.restricted_funds.map((f) => (
+              <div key={f.name} className="flex justify-between text-sm">
+                <span>{f.name}</span>
+                <span className="font-semibold">{IDR.format(f.balance)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        <p className="pt-1 text-center text-sm italic text-white/70">Jazakumullah khairan katsiran atas infaq jamaah.</p>
+      </div>
+    </div>
+  );
+}
+
+function ProgramProgressCard({ program, accentColor }: { program: TvFeedProgram; accentColor: string }) {
+  const realizedPct = program.budget > 0 ? Math.min(100, (program.used / program.budget) * 100) : 0;
+  const collectedPct = program.target > 0 ? Math.min(100, (program.collected / program.target) * 100) : null;
+  return (
+    <div className="w-[34rem] overflow-hidden rounded-2xl border border-white/15 shadow-xl">
+      <div className="py-3 text-center text-2xl font-semibold text-black" style={{ backgroundColor: accentColor }}>
+        {program.name}
+      </div>
+      <div className="space-y-4 bg-black/70 p-6">
+        <div>
+          <div className="flex justify-between text-sm text-white/70">
+            <span>Realisasi {IDR.format(program.used)} / {IDR.format(program.budget)}</span>
+            <span>{realizedPct.toFixed(0)}%</span>
+          </div>
+          <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-white/20">
+            <div className="h-full rounded-full bg-red-400" style={{ width: `${realizedPct}%` }} />
+          </div>
+        </div>
+        {collectedPct !== null && (
+          <div>
+            <div className="flex justify-between text-sm text-white/70">
+              <span>Terkumpul {IDR.format(program.collected)} / {IDR.format(program.target)}</span>
+              <span>{collectedPct.toFixed(0)}%</span>
+            </div>
+            <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-white/20">
+              <div className="h-full rounded-full" style={{ width: `${collectedPct}%`, background: accentColor }} />
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function FundBalancesCard({ funds, accentColor }: { funds: TvFeedFund[]; accentColor: string }) {
+  return (
+    <div className="w-[30rem] overflow-hidden rounded-2xl border border-white/15 shadow-xl">
+      <div className="py-3 text-center text-2xl font-semibold text-black" style={{ backgroundColor: accentColor }}>
+        Saldo Pos Dana
+      </div>
+      <div className="space-y-2 bg-black/70 p-6">
+        {funds.map((f) => (
+          <div key={f.name} className="flex items-center justify-between rounded-lg bg-white/10 px-4 py-2.5">
+            <span>{f.name}</span>
+            <span className="font-semibold">{IDR.format(f.balance)}</span>
+          </div>
+        ))}
+        {funds.length === 0 && <p className="text-center text-white/60">Belum ada pos dana aktif.</p>}
+      </div>
+    </div>
+  );
+}
+
+function QrisCard({ url, accentColor }: { url: string; accentColor: string }) {
+  return (
+    <div className="flex flex-col items-center gap-5 rounded-2xl border p-10 shadow-xl" style={{ borderColor: accentColor, background: 'rgba(0,0,0,0.75)' }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={url} alt="QRIS" className="h-80 w-80 rounded-xl bg-white object-contain p-3" />
+      <p className="text-xl font-semibold" style={{ color: accentColor }}>Scan untuk berinfaq</p>
+    </div>
+  );
+}
+
+function TvAnnouncementCard({ text, accentColor }: { text: string; accentColor: string }) {
+  return (
+    <div className="max-w-5xl rounded-2xl border p-12 text-center shadow-xl" style={{ borderColor: accentColor, background: 'rgba(0,0,0,0.75)' }}>
+      <p className="text-4xl font-semibold leading-relaxed">{text}</p>
     </div>
   );
 }
@@ -673,9 +844,50 @@ function ActiveStageOverlay({
     );
   }
 
+  if (activeStage.kind === 'kajian') {
+    return (
+      <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/60 p-10">
+        <KajianTable items={kajian} accentColor={accentColor} />
+      </div>
+    );
+  }
+
+  // 4 kind di bawah: slide finansial baru Tahap 7 PRD (dari display_slides MySQL lewat feed TV).
+  if (activeStage.kind === 'friday_report') {
+    return (
+      <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/60 p-10">
+        <FridayReportCard report={activeStage.report} accentColor={accentColor} />
+      </div>
+    );
+  }
+
+  if (activeStage.kind === 'program_progress') {
+    return (
+      <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/60 p-10">
+        <ProgramProgressCard program={activeStage.program} accentColor={accentColor} />
+      </div>
+    );
+  }
+
+  if (activeStage.kind === 'fund_balances') {
+    return (
+      <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/60 p-10">
+        <FundBalancesCard funds={activeStage.funds} accentColor={accentColor} />
+      </div>
+    );
+  }
+
+  if (activeStage.kind === 'qris') {
+    return (
+      <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/60 p-10">
+        <QrisCard url={activeStage.url} accentColor={accentColor} />
+      </div>
+    );
+  }
+
   return (
     <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/60 p-10">
-      <KajianTable items={kajian} accentColor={accentColor} />
+      <TvAnnouncementCard text={activeStage.text} accentColor={accentColor} />
     </div>
   );
 }
@@ -1211,6 +1423,29 @@ export default function DisplayPage() {
     [slides, now]
   );
 
+  // Tahap 7 PRD: 4 slide finansial baru (display_slides MySQL, lewat feed) ditambahkan ke
+  // rotasi yang sudah ada — "friday_report"/"qris" di-skip kalau datanya memang kosong
+  // (di luar jendela BR-53 / belum ada gambar QRIS) daripada tampil kosong.
+  const tvFeedStageItems = useMemo<StageItem[]>(() => {
+    if (!tvFeed) return [];
+    const items: StageItem[] = [];
+    for (const s of tvFeed.slides) {
+      if (s.type === 'friday_report' && tvFeed.friday_report) {
+        items.push({ kind: 'friday_report', durationSeconds: s.duration_seconds, report: tvFeed.friday_report });
+      } else if (s.type === 'program_progress' && s.program) {
+        items.push({ kind: 'program_progress', durationSeconds: s.duration_seconds, program: s.program });
+      } else if (s.type === 'fund_balances') {
+        items.push({ kind: 'fund_balances', durationSeconds: s.duration_seconds, funds: tvFeed.funds });
+      } else if (s.type === 'qris' && tvFeed.mosque.qris_url) {
+        items.push({ kind: 'qris', durationSeconds: s.duration_seconds, url: tvFeed.mosque.qris_url });
+      } else if (s.type === 'announcement' && s.announcement_text) {
+        items.push({ kind: 'tv_announcement', durationSeconds: s.duration_seconds, text: s.announcement_text });
+      }
+      // type === 'media' sengaja belum diikutkan — lihat komentar di deklarasi StageItem.
+    }
+    return items;
+  }, [tvFeed]);
+
   const stageItems = useMemo<StageItem[]>(() => {
     const items: StageItem[] = visibleSlides.map((slide) => ({ kind: 'slide', slide }));
     if (settings.kepengurusanEnabled && pengurus.length > 0 && settings.kepengurusanDisplayMode !== 'fixed') {
@@ -1219,6 +1454,7 @@ export default function DisplayPage() {
     if (settings.kajianEnabled && kajian.length > 0 && settings.kajianDisplayMode !== 'fixed') {
       items.push({ kind: 'kajian' });
     }
+    items.push(...tvFeedStageItems);
     return items;
   }, [
     visibleSlides,
@@ -1228,6 +1464,7 @@ export default function DisplayPage() {
     settings.kepengurusanDisplayMode,
     settings.kajianEnabled,
     settings.kajianDisplayMode,
+    tvFeedStageItems,
   ]);
 
   useEffect(() => {
@@ -1263,7 +1500,13 @@ export default function DisplayPage() {
             ? PENGURUS_DISPLAY_SEC
             : item.kind === 'kajian'
               ? KAJIAN_DISPLAY_SEC
-              : SLIDE_DISPLAY_SEC;
+              : item.kind === 'friday_report' ||
+                  item.kind === 'program_progress' ||
+                  item.kind === 'fund_balances' ||
+                  item.kind === 'qris' ||
+                  item.kind === 'tv_announcement'
+                ? item.durationSeconds
+                : SLIDE_DISPLAY_SEC;
         delayTimer = setTimeout(advance, durationSec * 1000);
       }
     }
