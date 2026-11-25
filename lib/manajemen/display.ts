@@ -11,7 +11,13 @@ import { utcDateOnly } from '@/lib/manajemen/date-utils';
 // dari BR 8.8) — jadi media slide finansial baru ini diserve lewat rute publik yang sudah
 // ada (/api/files/[...path]), tidak perlu URL bertanda tangan seperti bukti transaksi.
 const DISPLAY_UPLOADS_DIR = '/home/candra/adzan-masjid-uploads';
-const MEDIA_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.mp4', '.webm', '.mov']);
+const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif']);
+const VIDEO_EXT = new Set(['.mp4', '.webm', '.mov']);
+const MEDIA_EXT = new Set([...IMAGE_EXT, ...VIDEO_EXT]);
+// BR 8.8: batas 5 MB (gambar) dan 200 MB (video) — sebelumnya cuma dicek ekstensi, tanpa
+// batas ukuran sama sekali (Route Handler App Router tidak punya limit body bawaan).
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
 
 function sanitizeFileName(originalName: string): string {
   const base = path.basename(originalName).normalize('NFC');
@@ -38,6 +44,11 @@ async function uniqueFileName(dir: string, desiredName: string): Promise<string>
 export async function saveDisplayMedia(file: File): Promise<{ fileName: string } | { error: string }> {
   const ext = path.extname(file.name).toLowerCase();
   if (!MEDIA_EXT.has(ext)) return { error: 'Tipe file tidak didukung. Hanya gambar atau video.' };
+
+  const maxBytes = IMAGE_EXT.has(ext) ? MAX_IMAGE_BYTES : MAX_VIDEO_BYTES;
+  if (file.size > maxBytes) {
+    return { error: `Ukuran file maksimal ${IMAGE_EXT.has(ext) ? '5 MB' : '200 MB'}` };
+  }
 
   await mkdir(DISPLAY_UPLOADS_DIR, { recursive: true });
   const fileName = await uniqueFileName(DISPLAY_UPLOADS_DIR, sanitizeFileName(file.name));

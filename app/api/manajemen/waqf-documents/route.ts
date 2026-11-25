@@ -25,6 +25,20 @@ export async function GET(req: NextRequest) {
     orderBy: { createdAt: 'desc' },
   });
 
+  // BR 8.15: "akses dokumen wakaf" wajib masuk audit log — dicatat di sini (saat tautan
+  // akses diberikan ke pengguna ini), karena endpoint unduh filenya sendiri cuma dibuktikan
+  // lewat token, tanpa sesi/identitas pengguna lagi (lihat [id]/route.ts).
+  if (documents.length > 0) {
+    await writeAuditLog({
+      mosqueId,
+      userId: user.id,
+      action: 'waqf_document.accessed',
+      entityType: 'waqf_document',
+      after: { count: documents.length },
+      ipAddress: getClientIp(req),
+    });
+  }
+
   return NextResponse.json({
     documents: documents.map((d) => ({
       id: d.id.toString(),

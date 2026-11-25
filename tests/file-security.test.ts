@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { validateAttachmentFile, sniffFileType } from '@/lib/manajemen/file-validation';
 import { signAttachmentAccess, verifyAttachmentAccess } from '@/lib/manajemen/signed-url';
+import { saveDisplayMedia } from '@/lib/manajemen/display';
 
 describe('Upload bukti transaksi: validasi dari ISI file, bukan nama/ekstensi', () => {
   it('file .php yang pura-pura .jpg (byte-nya bukan gambar) ditolak', () => {
@@ -31,6 +32,29 @@ describe('Upload bukti transaksi: validasi dari ISI file, bukan nama/ekstensi', 
     big.set([0xff, 0xd8, 0xff]); // header JPEG valid, cuma ukurannya kelewatan
     const result = validateAttachmentFile(big);
     expect(result.ok).toBe(false);
+  });
+});
+
+describe('BR 8.8: media slide Tampilan TV dibatasi ukuran (5 MB gambar / 200 MB video)', () => {
+  // Cuma uji jalur TOLAK (tidak pernah sampai nulis file ke disk) — jalur terima butuh
+  // tulis file sungguhan ke /home/candra/adzan-masjid-uploads, di luar lingkup unit test.
+  it('tipe file tidak didukung ditolak', async () => {
+    const file = new File([new Uint8Array(10)], 'virus.exe', { type: 'application/octet-stream' });
+    const result = await saveDisplayMedia(file);
+    expect('error' in result).toBe(true);
+  });
+
+  it('gambar lebih dari 5 MB ditolak', async () => {
+    const file = new File([new Uint8Array(6 * 1024 * 1024)], 'besar.jpg');
+    const result = await saveDisplayMedia(file);
+    expect(result).toEqual({ error: 'Ukuran file maksimal 5 MB' });
+  });
+
+  it('video lebih dari 200 MB ditolak', async () => {
+    const file = new File([new Uint8Array(1)], 'besar.mp4');
+    Object.defineProperty(file, 'size', { value: 201 * 1024 * 1024 });
+    const result = await saveDisplayMedia(file);
+    expect(result).toEqual({ error: 'Ukuran file maksimal 200 MB' });
   });
 });
 
