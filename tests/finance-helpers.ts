@@ -31,3 +31,9 @@ export async function makeProgram(mosqueId: bigint, fundId: bigint, budget: numb
     data: { mosqueId, fundId, name: 'Program Test', budget, startDate: new Date() },
   });
 }
+
+export async function makeAsset(mosqueId: bigint, code: string) {
+  return prisma.asset.create({
+    data: { mosqueId, code, name: 'Karpet Test', category: 'Perlengkapan', unit: 'unit', source: 'purchase' },
+  });
+}

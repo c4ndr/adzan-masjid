@@ -1,6 +1,6 @@
 // Skema Tahap 1 (Fondasi) + Tahap 2 (Keuangan) + Tahap 3 (Dashboard & Laporan)
-// + Tahap 4 (Program) PRD ZasaQu Masjid.
-// Tabel lain (assets, duty_schedules, display_devices, dst) ditambah di migrasi tahap berikutnya.
+// + Tahap 4 (Program) + Tahap 5 (Aset) PRD ZasaQu Masjid.
+// Tabel lain (duty_schedules, display_devices, dst) ditambah di migrasi tahap berikutnya.
 
 generator client {
   provider = "prisma-client-js"
@@ -50,6 +50,9 @@ model Mosque {
   transactionAttachments TransactionAttachment[]
   reportLinks ReportLink[]
   programs  Program[]
+  assets    Asset[]
+  assetHistories AssetHistory[]
+  waqfDocuments  WaqfDocument[]
 
   @@map("mosques")
 }
@@ -74,6 +77,8 @@ model User {
   approvedTransactions Transaction[] @relation("TransactionApprovedBy")
   uploadedAttachments  TransactionAttachment[]
   reportLinks          ReportLink[]
+  assetHistoryChanges  AssetHistory[]
+  uploadedWaqfDocuments WaqfDocument[]
 
   @@map("users")
 }
@@ -324,4 +329,83 @@ model ReportLink {
   creator User   @relation(fields: [createdBy], references: [id])
 
   @@map("report_links")
+}
+
+enum AssetSource {
+  purchase
+  waqf
+  grant
+}
+
+enum AssetCondition {
+  good
+  needs_service
+  broken
+}
+
+// BR-40: code unik per masjid (INV-001, INV-002, ...), dibuat otomatis, tidak pernah
+// dipakai ulang walau aset diarsipkan — lihat generateAssetCode di lib/manajemen/assets.ts.
+model Asset {
+  id           BigInt         @id @default(autoincrement())
+  mosqueId     BigInt         @map("mosque_id")
+  code         String
+  name         String
+  category     String
+  location     String?
+  quantity     Int            @default(1)
+  unit         String
+  source       AssetSource
+  acquiredDate DateTime?      @map("acquired_date") @db.Date
+  value        BigInt?
+  condition    AssetCondition @default(good)
+  photoPath    String?        @map("photo_path")
+  notes        String?        @db.Text
+  isArchived   Boolean        @default(false) @map("is_archived")
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+
+  mosque    Mosque         @relation(fields: [mosqueId], references: [id])
+  histories AssetHistory[]
+
+  @@unique([mosqueId, code])
+  @@index([mosqueId])
+  @@map("assets")
+}
+
+// BR-41: perubahan kondisi atau lokasi aset tersimpan sebagai riwayat (satu baris per
+// field yang berubah, bukan snapshot seluruh aset) — lihat updateAssetFields di lib.
+model AssetHistory {
+  id        BigInt   @id @default(autoincrement())
+  mosqueId  BigInt   @map("mosque_id")
+  assetId   BigInt   @map("asset_id")
+  field     String
+  oldValue  String?  @map("old_value")
+  newValue  String?  @map("new_value")
+  changedBy BigInt   @map("changed_by")
+  changedAt DateTime @default(now()) @map("changed_at")
+
+  mosque  Mosque @relation(fields: [mosqueId], references: [id])
+  asset   Asset  @relation(fields: [assetId], references: [id])
+  changer User   @relation(fields: [changedBy], references: [id])
+
+  @@index([assetId])
+  @@map("asset_histories")
+}
+
+// BR-42: cuma Ketua & Sekretaris boleh membuka dokumennya (dicek di route, bukan di sini) —
+// filePath SELALU privat, diserve lewat URL bertanda tangan seperti bukti transaksi.
+model WaqfDocument {
+  id          BigInt   @id @default(autoincrement())
+  mosqueId    BigInt   @map("mosque_id")
+  title       String
+  description String?  @db.Text
+  filePath    String   @map("file_path")
+  uploadedBy  BigInt   @map("uploaded_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  mosque   Mosque @relation(fields: [mosqueId], references: [id])
+  uploader User   @relation(fields: [uploadedBy], references: [id])
+
+  @@index([mosqueId])
+  @@map("waqf_documents")
 }
