@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { collection, addDoc, deleteDoc, doc, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
-import { useAuth } from '@/lib/auth-context';
+import { useManajemenAuth } from '@/lib/manajemen/auth-context';
 import type { PetugasJumat } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,7 +18,7 @@ function todayISO() {
 }
 
 export default function PetugasJumatPage() {
-  const { appUser } = useAuth();
+  const { user } = useManajemenAuth();
   const [items, setItems] = useState<PetugasJumat[]>([]);
   const [date, setDate] = useState(todayISO());
   const [khotib, setKhotib] = useState('');
@@ -34,7 +34,7 @@ export default function PetugasJumatPage() {
   }, []);
 
   async function handleAdd() {
-    if (!khotib.trim() || !appUser) return;
+    if (!khotib.trim() || !user) return;
     setSubmitting(true);
     try {
       await addDoc(collection(db, 'petugasJumat'), {
@@ -42,7 +42,7 @@ export default function PetugasJumatPage() {
         khotib: khotib.trim(),
         muroqi: muroqi.trim(),
         muadzin: muadzin.trim(),
-        createdBy: appUser.uid,
+        createdBy: user.id.toString(),
         createdAt: Date.now(),
       });
       setKhotib('');

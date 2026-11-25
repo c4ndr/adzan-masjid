@@ -2,15 +2,16 @@
 
 import Link from 'next/link';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { useAuth } from '@/lib/auth-context';
+import { useManajemenAuth } from '@/lib/manajemen/auth-context';
 
 export default function AdminDashboard() {
-  const { appUser } = useAuth();
+  const { user, memberships } = useManajemenAuth();
+  const role = (memberships.find((m) => m.role === 'chair') ?? memberships[0])?.role;
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold">Selamat datang, {appUser?.name}</h1>
+        <h1 className="text-2xl font-semibold">Selamat datang, {user?.name}</h1>
         <p className="text-muted-foreground">Kelola tampilan TV masjid dari sini.</p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -30,7 +31,7 @@ export default function AdminDashboard() {
             </CardHeader>
           </Card>
         </Link>
-        {appUser?.role === 'admin' && (
+        {role === 'chair' && (
           <>
             <Link href="/admin/tampilan">
               <Card className="hover:border-primary transition-colors">

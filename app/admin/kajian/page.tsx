@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
-import { useAuth } from '@/lib/auth-context';
+import { useManajemenAuth } from '@/lib/manajemen/auth-context';
 import type { JadwalKajian, DayOfWeek } from '@/lib/types';
 import { DAYS_OF_WEEK } from '@/lib/types';
 import { Button } from '@/components/ui/button';
@@ -16,7 +16,7 @@ import { Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function KajianPage() {
-  const { appUser } = useAuth();
+  const { user } = useManajemenAuth();
   const [items, setItems] = useState<JadwalKajian[]>([]);
   const [name, setName] = useState('');
   const [teacher, setTeacher] = useState('');
@@ -35,7 +35,7 @@ export default function KajianPage() {
   }, []);
 
   async function handleAdd() {
-    if (!name.trim() || !time.trim() || !appUser) return;
+    if (!name.trim() || !time.trim() || !user) return;
     setSubmitting(true);
     try {
       await addDoc(collection(db, 'jadwalKajian'), {
@@ -45,7 +45,7 @@ export default function KajianPage() {
         time: time.trim(),
         place: place.trim(),
         active: true,
-        createdBy: appUser.uid,
+        createdBy: user.id.toString(),
         createdAt: Date.now(),
       });
       setName('');

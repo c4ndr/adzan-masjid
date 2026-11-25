@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { collection, addDoc, deleteDoc, doc, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
-import { useAuth } from '@/lib/auth-context';
+import { useManajemenAuth } from '@/lib/manajemen/auth-context';
 import type { PengurusMasjid } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,7 +13,7 @@ import { Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function KepengurusanPage() {
-  const { appUser } = useAuth();
+  const { user } = useManajemenAuth();
   const [items, setItems] = useState<PengurusMasjid[]>([]);
   const [name, setName] = useState('');
   const [role, setRole] = useState('');
@@ -28,14 +28,14 @@ export default function KepengurusanPage() {
   }, []);
 
   async function handleAdd() {
-    if (!name.trim() || !role.trim() || !appUser) return;
+    if (!name.trim() || !role.trim() || !user) return;
     setSubmitting(true);
     try {
       await addDoc(collection(db, 'pengurusMasjid'), {
         name: name.trim(),
         role: role.trim(),
         order: parseInt(order, 10) || 0,
-        createdBy: appUser.uid,
+        createdBy: user.id.toString(),
         createdAt: Date.now(),
       });
       setName('');

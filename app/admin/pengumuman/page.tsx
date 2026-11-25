@@ -13,7 +13,7 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
-import { useAuth } from '@/lib/auth-context';
+import { useManajemenAuth } from '@/lib/manajemen/auth-context';
 import type { Announcement } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -23,7 +23,7 @@ import { Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function PengumumanPage() {
-  const { appUser } = useAuth();
+  const { user } = useManajemenAuth();
   const [items, setItems] = useState<Announcement[]>([]);
   const [text, setText] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -36,7 +36,7 @@ export default function PengumumanPage() {
   }, []);
 
   async function handleAdd() {
-    if (!text.trim() || !appUser) return;
+    if (!text.trim() || !user) return;
     setSubmitting(true);
     try {
       await addDoc(collection(db, 'announcements'), {
@@ -45,7 +45,7 @@ export default function PengumumanPage() {
         startAt: null,
         endAt: null,
         order: Date.now(),
-        createdBy: appUser.uid,
+        createdBy: user.id.toString(),
         createdAt: Date.now(),
       });
       setText('');

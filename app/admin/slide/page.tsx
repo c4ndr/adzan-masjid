@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
-import { useAuth } from '@/lib/auth-context';
+import { useManajemenAuth } from '@/lib/manajemen/auth-context';
 import type { Slide, SlideMediaType } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,7 +19,7 @@ function guessMediaType(url: string): SlideMediaType {
 }
 
 export default function SlidePage() {
-  const { appUser } = useAuth();
+  const { user } = useManajemenAuth();
   const [items, setItems] = useState<Slide[]>([]);
   const [mediaUrl, setMediaUrl] = useState('');
   const [mediaType, setMediaType] = useState<SlideMediaType>('image');
@@ -55,7 +55,7 @@ export default function SlidePage() {
   }
 
   async function handleAdd() {
-    if (!mediaUrl.trim() || !appUser) return;
+    if (!mediaUrl.trim() || !user) return;
     setSubmitting(true);
     try {
       await addDoc(collection(db, 'slides'), {
@@ -64,7 +64,7 @@ export default function SlidePage() {
         label: label.trim(),
         active: true,
         order: Date.now(),
-        createdBy: appUser.uid,
+        createdBy: user.id.toString(),
         createdAt: Date.now(),
         scheduleEnabled,
         startTime,

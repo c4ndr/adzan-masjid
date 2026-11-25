@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { readdir, mkdir, writeFile, stat } from 'fs/promises';
 import path from 'path';
-import { requireSignedIn } from '@/lib/api-auth';
+import { getCurrentUser } from '@/lib/manajemen/session';
 
 const UPLOADS_DIR = '/home/candra/adzan-masjid-uploads';
 
@@ -66,7 +66,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!(await requireSignedIn(req))) {
+  // Fase 1 migrasi "satu login" — sebelumnya cek token Firebase (requireSignedIn),
+  // sekarang pakai sesi MySQL yang sama dengan /manajemen & /admin.
+  if (!(await getCurrentUser())) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

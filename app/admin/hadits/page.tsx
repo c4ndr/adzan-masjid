@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
-import { useAuth } from '@/lib/auth-context';
+import { useManajemenAuth } from '@/lib/manajemen/auth-context';
 import type { ContentCategory, Hadits, PrayerName } from '@/lib/types';
 import { CONTENT_CATEGORY_LABELS, CONTENT_CATEGORY_ORDER } from '@/lib/types';
 import { PRAYER_LABELS } from '@/lib/prayer-times';
@@ -20,7 +20,7 @@ import { toast } from 'sonner';
 const PRAYER_ORDER: PrayerName[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
 
 export default function HaditsPage() {
-  const { appUser } = useAuth();
+  const { user } = useManajemenAuth();
   const [items, setItems] = useState<Hadits[]>([]);
   const [text, setText] = useState('');
   const [source, setSource] = useState('');
@@ -41,7 +41,7 @@ export default function HaditsPage() {
   }, []);
 
   async function handleAdd() {
-    if (!text.trim() || !appUser) return;
+    if (!text.trim() || !user) return;
     setSubmitting(true);
     try {
       await addDoc(collection(db, 'hadits'), {
@@ -51,7 +51,7 @@ export default function HaditsPage() {
         category,
         active: true,
         order: Date.now(),
-        createdBy: appUser.uid,
+        createdBy: user.id.toString(),
         createdAt: Date.now(),
       });
       setText('');

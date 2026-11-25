@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { auth } from '@/lib/firebase';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Trash2 } from 'lucide-react';
@@ -18,11 +17,6 @@ interface FilePickerProps {
   fileType: 'image' | 'audio' | 'video';
   label?: string;
   onSelect: (url: string) => void;
-}
-
-async function authHeaders(): Promise<Record<string, string>> {
-  const token = await auth.currentUser?.getIdToken();
-  return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
 export function FilePicker({ accept, fileType, label = 'Pilih file', onSelect }: FilePickerProps) {
@@ -52,7 +46,7 @@ export function FilePicker({ accept, fileType, label = 'Pilih file', onSelect }:
     try {
       const formData = new FormData();
       formData.append('file', file);
-      const res = await fetch('/api/files', { method: 'POST', body: formData, headers: await authHeaders() });
+      const res = await fetch('/api/files', { method: 'POST', body: formData });
       if (!res.ok) throw new Error();
       const data = await res.json();
       onSelect(data.url);
@@ -71,7 +65,7 @@ export function FilePicker({ accept, fileType, label = 'Pilih file', onSelect }:
       return;
     }
     try {
-      const res = await fetch(f.url, { method: 'DELETE', headers: await authHeaders() });
+      const res = await fetch(f.url, { method: 'DELETE' });
       if (!res.ok) throw new Error();
       setFiles((prev) => prev.filter((item) => item.name !== f.name));
       toast.success('File dihapus');

@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { auth } from '@/lib/firebase';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -19,11 +18,6 @@ function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-async function authHeaders(): Promise<Record<string, string>> {
-  const token = await auth.currentUser?.getIdToken();
-  return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
 export default function FilesPage() {
@@ -52,7 +46,7 @@ export default function FilesPage() {
     try {
       const formData = new FormData();
       formData.append('file', file);
-      const res = await fetch('/api/files', { method: 'POST', body: formData, headers: await authHeaders() });
+      const res = await fetch('/api/files', { method: 'POST', body: formData });
       if (!res.ok) throw new Error();
       toast.success('File berhasil diupload');
       loadFiles();
@@ -67,7 +61,7 @@ export default function FilesPage() {
   async function handleDelete(f: FileItem) {
     if (!confirm(`Hapus file "${f.name}"? File yang sedang dipakai di tampilan juga akan hilang.`)) return;
     try {
-      const res = await fetch(f.url, { method: 'DELETE', headers: await authHeaders() });
+      const res = await fetch(f.url, { method: 'DELETE' });
       if (!res.ok) throw new Error();
       setFiles((prev) => prev.filter((item) => item.name !== f.name));
       toast.success('File dihapus');

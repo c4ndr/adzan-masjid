@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { readFile, unlink, stat } from 'fs/promises';
 import { createReadStream, ReadStream } from 'fs';
 import path from 'path';
-import { requireSignedIn } from '@/lib/api-auth';
+import { getCurrentUser } from '@/lib/manajemen/session';
 
 // Readable.toWeb() lempar ERR_INVALID_STATE (uncaught) kalau klien cancel request
 // di tengah stream (misal video/audio di /display ganti-ganti) — controller ditutup
@@ -121,7 +121,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ path
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
-  if (!(await requireSignedIn(req))) {
+  // Fase 1 migrasi "satu login" — sebelumnya cek token Firebase (requireSignedIn),
+  // sekarang pakai sesi MySQL yang sama dengan /manajemen & /admin.
+  if (!(await getCurrentUser())) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

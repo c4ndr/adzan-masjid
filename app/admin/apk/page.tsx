@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { db, auth } from '@/lib/firebase';
+import { db } from '@/lib/firebase';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -26,11 +26,6 @@ interface FileItem {
 function formatSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-async function authHeaders(): Promise<Record<string, string>> {
-  const token = await auth.currentUser?.getIdToken();
-  return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
 export default function ApkPage() {
@@ -84,7 +79,7 @@ export default function ApkPage() {
     try {
       const formData = new FormData();
       formData.append('file', file);
-      const res = await fetch('/api/files', { method: 'POST', body: formData, headers: await authHeaders() });
+      const res = await fetch('/api/files', { method: 'POST', body: formData });
       if (!res.ok) throw new Error();
       const data = await res.json();
       const newInfo: ApkInfo = {

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { collection, addDoc, deleteDoc, doc, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
-import { useAuth } from '@/lib/auth-context';
+import { useManajemenAuth } from '@/lib/manajemen/auth-context';
 import type { KasEntry, KasEntryType } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -22,7 +22,7 @@ function todayISO() {
 }
 
 export default function KasPage() {
-  const { appUser } = useAuth();
+  const { user } = useManajemenAuth();
   const [entries, setEntries] = useState<KasEntry[]>([]);
   const [type, setType] = useState<KasEntryType>('in');
   const [amount, setAmount] = useState('');
@@ -44,7 +44,7 @@ export default function KasPage() {
 
   async function handleAdd() {
     const amountNum = parseInt(amount, 10);
-    if (!amountNum || !description.trim() || !appUser) return;
+    if (!amountNum || !description.trim() || !user) return;
     setSubmitting(true);
     try {
       await addDoc(collection(db, 'kas'), {
@@ -52,7 +52,7 @@ export default function KasPage() {
         amount: amountNum,
         description: description.trim(),
         date: new Date(date).getTime(),
-        createdBy: appUser.uid,
+        createdBy: user.id.toString(),
         createdAt: Date.now(),
       });
       setAmount('');
