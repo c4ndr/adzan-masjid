@@ -6,9 +6,28 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { FilePicker } from '@/components/file-picker';
 import { toast } from 'sonner';
+
+const CALC_METHODS = [
+  { id: 20, label: 'Kemenag RI (Indonesia)' },
+  { id: 3, label: 'Muslim World League' },
+  { id: 2, label: 'ISNA (Amerika Utara)' },
+  { id: 4, label: 'Umm Al-Qura, Makkah' },
+  { id: 17, label: 'JAKIM (Malaysia)' },
+  { id: 11, label: 'Singapura' },
+];
+
+interface IqomahDelays { Fajr: number; Dhuhr: number; Asr: number; Maghrib: number; Isha: number }
+const IQOMAH_ORDER: { key: keyof IqomahDelays; label: string }[] = [
+  { key: 'Fajr', label: 'Subuh' },
+  { key: 'Dhuhr', label: 'Dzuhur' },
+  { key: 'Asr', label: 'Ashar' },
+  { key: 'Maghrib', label: 'Maghrib' },
+  { key: 'Isha', label: 'Isya' },
+];
 
 interface MosqueProfile {
   id: string;
@@ -18,6 +37,10 @@ interface MosqueProfile {
   timezone: string;
   approvalThreshold: number;
   qrisImagePath: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  calcMethod: number;
+  iqomahDelays: IqomahDelays;
 }
 
 export default function PengaturanMasjidPage() {
@@ -41,6 +64,18 @@ export default function PengaturanMasjidPage() {
       .finally(() => setLoading(false));
   }, [mosqueId]);
 
+  function useMyLocation() {
+    if (!form) return;
+    if (!navigator.geolocation) return toast.error('Geolocation tidak didukung browser ini');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setForm({ ...form, latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+        toast.success('Koordinat diisi dari lokasi perangkat ini');
+      },
+      () => toast.error('Gagal mengambil lokasi')
+    );
+  }
+
   async function handleSave() {
     if (!form || !mosqueId) return;
     setSaving(true);
@@ -56,6 +91,10 @@ export default function PengaturanMasjidPage() {
           timezone: form.timezone,
           qrisImagePath: form.qrisImagePath,
           approvalThreshold: parseInt(thresholdText, 10) || form.approvalThreshold,
+          latitude: form.latitude,
+          longitude: form.longitude,
+          calcMethod: form.calcMethod,
+          iqomahDelays: form.iqomahDelays,
         }),
       });
       const data = await res.json();
@@ -137,6 +176,70 @@ export default function PengaturanMasjidPage() {
             />
           </div>
 
+          <Button style={{ background: '#14532D' }} disabled={saving} onClick={handleSave}>
+            {saving ? 'Menyimpan...' : 'Simpan'}
+          </Button>
+        </CardContent>
+      </Card>
+
+      <Card style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
+        <CardHeader>
+          <CardTitle className="text-base">Lokasi &amp; Jadwal Sholat</CardTitle>
+          <CardDescription>Dipakai TV untuk menghitung jadwal sholat &amp; jeda iqomah. Koordinat wajib akurat.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-2">
+              <Label>Latitude</Label>
+              <Input
+                type="number"
+                step="any"
+                value={form.latitude ?? ''}
+                onChange={(e) => setForm({ ...form, latitude: parseFloat(e.target.value) || 0 })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Longitude</Label>
+              <Input
+                type="number"
+                step="any"
+                value={form.longitude ?? ''}
+                onChange={(e) => setForm({ ...form, longitude: parseFloat(e.target.value) || 0 })}
+              />
+            </div>
+          </div>
+          <Button type="button" variant="outline" size="sm" onClick={useMyLocation}>
+            Gunakan lokasi perangkat ini
+          </Button>
+          <div className="space-y-2">
+            <Label>Metode Perhitungan</Label>
+            <Select value={String(form.calcMethod)} onValueChange={(v) => setForm({ ...form, calcMethod: Number(v) })}>
+              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {CALC_METHODS.map((m) => (
+                  <SelectItem key={m.id} value={String(m.id)}>{m.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-2">
+            <Label>Jeda Iqomah (menit)</Label>
+            <div className="grid grid-cols-5 gap-2">
+              {IQOMAH_ORDER.map(({ key, label }) => (
+                <div key={key} className="space-y-1">
+                  <Label className="text-xs" style={{ color: '#5B635C' }}>{label}</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={form.iqomahDelays[key]}
+                    onChange={(e) =>
+                      setForm({ ...form, iqomahDelays: { ...form.iqomahDelays, [key]: parseInt(e.target.value) || 0 } })
+                    }
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
           <Button style={{ background: '#14532D' }} disabled={saving} onClick={handleSave}>
             {saving ? 'Menyimpan...' : 'Simpan'}
           </Button>

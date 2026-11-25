@@ -39,6 +39,12 @@ model Mosque {
   approvalThreshold  BigInt    @default(1000000) @map("approval_threshold")
   qrisImagePath      String?   @map("qris_image_path")
   status             MosqueStatus @default(active)
+  // Fase 2 unifikasi (~/.claude/plans/melodic-puzzling-teacup.md): pindah dari Firestore
+  // mosque/config — dipakai lib/prayer-times.ts buat hitung jadwal sholat & jeda iqomah di TV.
+  latitude           Float?
+  longitude          Float?
+  calcMethod         Int       @default(20) @map("calc_method")
+  iqomahDelays       Json?     @map("iqomah_delays")
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
 
@@ -58,6 +64,7 @@ model Mosque {
   displaySlides     DisplaySlide[]
   contentTickers    ContentTicker[]
   displayDevices    DisplayDevice[]
+  displayTheme      DisplayTheme?
 
   @@map("mosques")
 }
@@ -537,4 +544,47 @@ model ContentTicker {
 
   @@index([mosqueId])
   @@map("content_tickers")
+}
+
+// Fase 2 unifikasi: satu baris per masjid, pindahan dari Firestore settings/display (lib/types.ts
+// DisplaySettings) — background/tema/suara adzan/QRIS-kecil-pojok/notice "Harap Tenang"/toggle
+// kepengurusan-kajian/skala font. QRIS gambarnya SENGAJA tidak dipindah ke sini (dulu field
+// terpisah `qrisImageUrl`) — disatukan pakai Mosque.qrisImagePath yang sudah ada dari PRD keuangan,
+// supaya cuma ada SATU gambar QRIS per masjid, bukan dua yang bisa beda.
+model DisplayTheme {
+  id                             BigInt   @id @default(autoincrement())
+  mosqueId                       BigInt   @unique @map("mosque_id")
+  backgroundType                 String   @default("color") @map("background_type")
+  backgroundColor                String   @default("#0f172a") @map("background_color")
+  backgroundImages                Json?    @map("background_images")
+  backgroundSlideshowIntervalSec Int      @default(15) @map("background_slideshow_interval_sec")
+  clockStyle                     String   @default("digital") @map("clock_style")
+  accentColor                    String   @default("#22c55e") @map("accent_color")
+  themeId                        String   @default("custom") @map("theme_id")
+  layoutStyle                    String   @default("classic") @map("layout_style")
+  adzanDefaultSoundUrl            String?  @map("adzan_default_sound_url")
+  adzanSoundByPrayer              Json?    @map("adzan_sound_by_prayer")
+  iqomahBeepUrl                   String?  @map("iqomah_beep_url")
+  qrisEnabled                     Boolean  @default(false) @map("qris_enabled")
+  qrisLabel                       String   @default("Scan untuk Donasi") @map("qris_label")
+  silentNoticeDurationSec         Int      @default(90) @map("silent_notice_duration_sec")
+  silentNoticeTitle               String   @default("Harap Tenang") @map("silent_notice_title")
+  // MySQL tidak izinkan DEFAULT literal di kolom TEXT/BLOB — dibatasi VarChar(500) (teks ini
+  // memang singkat, satu notice) supaya tetap bisa punya nilai bawaan tanpa perlu backfill manual.
+  silentNoticeMessage             String   @default("Sholat akan segera dimulai. Mohon nonaktifkan atau silent HP Anda.") @db.VarChar(500) @map("silent_notice_message")
+  kepengurusanEnabled              Boolean  @default(true) @map("kepengurusan_enabled")
+  kepengurusanDisplayMode          String   @default("slideshow") @map("kepengurusan_display_mode")
+  kajianEnabled                   Boolean  @default(true) @map("kajian_enabled")
+  kajianDisplayMode                String   @default("slideshow") @map("kajian_display_mode")
+  // Ditinggalkan khusus utk banner kas di layout classic/paper (app/display/page.tsx) yang
+  // belum dipindah (Fase 5 nanti pensiunkan /admin/kas & field ini sekaligus).
+  kasEnabled                      Boolean  @default(true) @map("kas_enabled")
+  fontScale                       Float    @default(1) @map("font_scale")
+  prayerTimesScale                Float    @default(1) @map("prayer_times_scale")
+  createdAt                       DateTime @default(now()) @map("created_at")
+  updatedAt                       DateTime @updatedAt @map("updated_at")
+
+  mosque Mosque @relation(fields: [mosqueId], references: [id])
+
+  @@map("display_themes")
 }

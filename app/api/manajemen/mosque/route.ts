@@ -5,6 +5,8 @@ import { requireAction } from '@/lib/manajemen/guard';
 import { writeAuditLog } from '@/lib/manajemen/audit';
 import { getClientIp } from '@/lib/manajemen/request-ip';
 
+const DEFAULT_IQOMAH_DELAYS = { Fajr: 20, Dhuhr: 10, Asr: 10, Maghrib: 5, Isha: 10 };
+
 function serialize(mosque: {
   id: bigint;
   name: string;
@@ -14,6 +16,10 @@ function serialize(mosque: {
   approvalThreshold: bigint;
   qrisImagePath: string | null;
   status: string;
+  latitude: number | null;
+  longitude: number | null;
+  calcMethod: number;
+  iqomahDelays: unknown;
 }) {
   return {
     id: mosque.id.toString(),
@@ -24,6 +30,11 @@ function serialize(mosque: {
     approvalThreshold: Number(mosque.approvalThreshold),
     qrisImagePath: mosque.qrisImagePath,
     status: mosque.status,
+    // Fase 2 unifikasi: lokasi & metode hitung jadwal sholat (pindahan Firestore mosque/config).
+    latitude: mosque.latitude,
+    longitude: mosque.longitude,
+    calcMethod: mosque.calcMethod,
+    iqomahDelays: { ...DEFAULT_IQOMAH_DELAYS, ...(mosque.iqomahDelays as object | null) },
   };
 }
 
@@ -74,6 +85,18 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: 'Batas persetujuan harus bilangan bulat positif' }, { status: 400 });
     }
     data.approvalThreshold = BigInt(n);
+  }
+  if (Number.isFinite(Number(body.latitude))) data.latitude = Number(body.latitude);
+  if (Number.isFinite(Number(body.longitude))) data.longitude = Number(body.longitude);
+  if (Number.isFinite(Number(body.calcMethod))) data.calcMethod = Math.round(Number(body.calcMethod));
+  if (body.iqomahDelays && typeof body.iqomahDelays === 'object') {
+    data.iqomahDelays = {
+      Fajr: Math.max(0, Math.round(Number(body.iqomahDelays.Fajr) || 0)),
+      Dhuhr: Math.max(0, Math.round(Number(body.iqomahDelays.Dhuhr) || 0)),
+      Asr: Math.max(0, Math.round(Number(body.iqomahDelays.Asr) || 0)),
+      Maghrib: Math.max(0, Math.round(Number(body.iqomahDelays.Maghrib) || 0)),
+      Isha: Math.max(0, Math.round(Number(body.iqomahDelays.Isha) || 0)),
+    };
   }
 
   const updated = await prisma.mosque.update({ where: { id: mosqueId }, data });

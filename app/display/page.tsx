@@ -100,7 +100,21 @@ interface TvFeedSlide {
 }
 
 interface TvFeed {
-  mosque: { qris_url: string | null };
+  mosque: {
+    name: string;
+    address: string;
+    logo_url: string | null;
+    qris_url: string | null;
+    // Fase 2 unifikasi: pindahan Firestore mosque/config.
+    latitude: number | null;
+    longitude: number | null;
+    calcMethod: number;
+    iqomahDelays: { Fajr: number; Dhuhr: number; Asr: number; Maghrib: number; Isha: number };
+  };
+  // Fase 2 unifikasi: pindahan Firestore settings/display — bentuknya SENGAJA sama dengan
+  // DisplaySettings lama (lib/types.ts), KECUALI qrisImageUrl (lihat mosque.qris_url di atas —
+  // disatukan supaya cuma ada satu gambar QRIS per masjid, bukan dua).
+  theme: Omit<DisplaySettings, 'qrisImageUrl'> | null;
   duties: {
     friday_khatib: string | null;
     imam: string | null;
@@ -1243,21 +1257,28 @@ export default function DisplayPage() {
     }
   }
 
+  // Fase 2 unifikasi (~/.claude/plans/melodic-puzzling-teacup.md): mosque/config & settings/display
+  // pindah dari Firestore ke feed TV (sama token/mekanisme Tahap 7) — bentuk state `mosque`/
+  // `settings` SENGAJA dipertahankan sama supaya ratusan pemakaiannya di bawah tidak berubah.
   useEffect(() => {
-    const unsub = onSnapshot(doc(db, 'mosque', 'config'), (snap) => {
-      if (snap.exists()) setMosque(snap.data() as MosqueConfig);
-      setMosqueLoaded(true);
+    if (!tvFeed) return;
+    setMosque({
+      name: tvFeed.mosque.name,
+      address: tvFeed.mosque.address,
+      latitude: tvFeed.mosque.latitude ?? 0,
+      longitude: tvFeed.mosque.longitude ?? 0,
+      calcMethod: tvFeed.mosque.calcMethod,
+      iqomahDelays: tvFeed.mosque.iqomahDelays,
+      logoUrl: tvFeed.mosque.logo_url ?? '',
     });
-    return unsub;
-  }, []);
+    setMosqueLoaded(true);
+  }, [tvFeed]);
 
   useEffect(() => {
-    const unsub = onSnapshot(doc(db, 'settings', 'display'), (snap) => {
-      if (snap.exists()) setSettings({ ...DEFAULT_SETTINGS, ...(snap.data() as Partial<DisplaySettings>) });
-      setSettingsLoaded(true);
-    });
-    return unsub;
-  }, []);
+    if (!tvFeed?.theme) return;
+    setSettings({ ...DEFAULT_SETTINGS, ...tvFeed.theme, qrisImageUrl: tvFeed.mosque.qris_url ?? '' });
+    setSettingsLoaded(true);
+  }, [tvFeed]);
 
   // Jaring pengaman: jangan sampai layar pembuka nyangkut selamanya kalau ada data yang
   // belum/tidak pernah diisi (misal mosque config baru dibuat tapi koordinat belum diisi).

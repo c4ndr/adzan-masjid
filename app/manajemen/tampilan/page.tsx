@@ -11,6 +11,9 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { FilePicker } from '@/components/file-picker';
+import { LAYOUT_LABELS } from '@/lib/themes';
+import { THEME_TOKENS, THEME_CATEGORY_LABELS, type ThemeCategory } from '@/lib/theme-tokens';
 import { toast } from 'sonner';
 
 interface Device { id: string; name: string; lastSeenAt: string | null; online: boolean; revoked: boolean }
@@ -22,6 +25,62 @@ interface SlideItem {
 type TickerCategory = 'hadith' | 'prayer' | 'intention' | 'announcement';
 interface TickerItem { id: string; category: TickerCategory; arabicText: string | null; latinText: string | null; translation: string; isActive: boolean }
 interface ProgramOption { id: string; name: string }
+
+const PRAYER_SOUND_ORDER = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'] as const;
+const PRAYER_LABEL: Record<string, string> = { Fajr: 'Subuh', Dhuhr: 'Dzuhur', Asr: 'Ashar', Maghrib: 'Maghrib', Isha: 'Isya' };
+
+interface AdzanSound { mode: 'auto' | 'off' | 'custom'; url: string }
+interface ThemeState {
+  backgroundType: 'color' | 'image';
+  backgroundColor: string;
+  backgroundImages: string[];
+  backgroundSlideshowIntervalSec: number;
+  clockStyle: 'digital' | 'analog';
+  accentColor: string;
+  themeId: string;
+  layoutStyle: string;
+  adzanDefaultSoundUrl: string;
+  adzanSoundByPrayer: Record<string, AdzanSound>;
+  iqomahBeepUrl: string;
+  qrisEnabled: boolean;
+  qrisLabel: string;
+  silentNoticeDurationSec: number;
+  silentNoticeTitle: string;
+  silentNoticeMessage: string;
+  kepengurusanEnabled: boolean;
+  kepengurusanDisplayMode: 'slideshow' | 'fixed';
+  kajianEnabled: boolean;
+  kajianDisplayMode: 'slideshow' | 'fixed';
+  kasEnabled: boolean;
+  fontScale: number;
+  prayerTimesScale: number;
+}
+
+const DEFAULT_THEME: ThemeState = {
+  backgroundType: 'color',
+  backgroundColor: '#0f172a',
+  backgroundImages: [],
+  backgroundSlideshowIntervalSec: 15,
+  clockStyle: 'digital',
+  accentColor: '#22c55e',
+  themeId: 'custom',
+  layoutStyle: 'classic',
+  adzanDefaultSoundUrl: '',
+  adzanSoundByPrayer: Object.fromEntries(PRAYER_SOUND_ORDER.map((p) => [p, { mode: 'off', url: '' }])),
+  iqomahBeepUrl: '',
+  qrisEnabled: false,
+  qrisLabel: 'Scan untuk Donasi',
+  silentNoticeDurationSec: 90,
+  silentNoticeTitle: 'Harap Tenang',
+  silentNoticeMessage: 'Sholat akan segera dimulai. Mohon nonaktifkan atau silent HP Anda.',
+  kepengurusanEnabled: true,
+  kepengurusanDisplayMode: 'slideshow',
+  kajianEnabled: true,
+  kajianDisplayMode: 'slideshow',
+  kasEnabled: true,
+  fontScale: 1,
+  prayerTimesScale: 1,
+};
 
 const SLIDE_TYPE_LABEL: Record<SlideType, string> = {
   media: 'Media (gambar/video)',
@@ -67,6 +126,11 @@ export default function TampilanTvPage() {
   const [tickerLatin, setTickerLatin] = useState('');
   const [tickerTranslation, setTickerTranslation] = useState('');
 
+  const [theme, setTheme] = useState<ThemeState>(DEFAULT_THEME);
+  const [fontScaleText, setFontScaleText] = useState('100');
+  const [prayerScaleText, setPrayerScaleText] = useState('100');
+  const [savingTheme, setSavingTheme] = useState(false);
+
   function load() {
     if (!mosqueId) return;
     fetch(`/api/manajemen/display-devices?mosqueId=${mosqueId}`).then((r) => r.json()).then((d) => setDevices(d.devices ?? []));
@@ -79,6 +143,13 @@ export default function TampilanTvPage() {
       setTickerCustomText(d.settings.tickerCustomText ?? '');
       setShowExpenseDetail(d.settings.showExpenseDetail);
       setRefreshSeconds(d.settings.refreshSeconds);
+    });
+    fetch(`/api/manajemen/display-theme?mosqueId=${mosqueId}`).then((r) => r.json()).then((d) => {
+      if (!d.theme) return;
+      const merged = { ...DEFAULT_THEME, ...d.theme };
+      setTheme(merged);
+      setFontScaleText(String(Math.round(merged.fontScale * 100)));
+      setPrayerScaleText(String(Math.round(merged.prayerTimesScale * 100)));
     });
   }
 
@@ -117,6 +188,51 @@ export default function TampilanTvPage() {
     });
     if (!res.ok) return toast.error('Gagal menyimpan pengaturan');
     toast.success('Pengaturan tersimpan');
+  }
+
+  async function saveTheme() {
+    if (!mosqueId) return;
+    setSavingTheme(true);
+    try {
+      const res = await fetch('/api/manajemen/display-theme', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mosqueId, ...theme }),
+      });
+      if (!res.ok) throw new Error('Gagal menyimpan tema');
+      toast.success('Tema tersimpan');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal menyimpan tema');
+    } finally {
+      setSavingTheme(false);
+    }
+  }
+
+  function applyThemeToken(id: string) {
+    const token = THEME_TOKENS.find((t) => t.id === id);
+    if (!token) return;
+    setTheme({ ...theme, themeId: id, backgroundColor: token.bg, accentColor: token.accent, layoutStyle: 'themed' });
+  }
+
+  function commitScale(text: string, setText: (v: string) => void, field: 'fontScale' | 'prayerTimesScale', min: number, max: number) {
+    const num = parseInt(text, 10);
+    const clamped = Math.min(max, Math.max(min, Number.isNaN(num) ? 100 : num));
+    setText(String(clamped));
+    setTheme((t) => ({ ...t, [field]: clamped / 100 }));
+  }
+
+  function setPrayerSoundMode(prayer: string, mode: AdzanSound['mode']) {
+    setTheme({ ...theme, adzanSoundByPrayer: { ...theme.adzanSoundByPrayer, [prayer]: { ...theme.adzanSoundByPrayer[prayer], mode } } });
+  }
+
+  function setPrayerSoundUrl(prayer: string, url: string) {
+    setTheme({ ...theme, adzanSoundByPrayer: { ...theme.adzanSoundByPrayer, [prayer]: { ...theme.adzanSoundByPrayer[prayer], url } } });
+  }
+
+  function previewSound(url: string) {
+    if (!url) return toast.info('Kosong = pakai beep bawaan, cuma bisa didengar langsung di TV');
+    const audio = new Audio(url);
+    audio.play().catch(() => toast.error('Gagal memutar suara'));
   }
 
   async function addSlide() {
@@ -212,6 +328,8 @@ export default function TampilanTvPage() {
           <TabsTrigger value="slide">Slide</TabsTrigger>
           <TabsTrigger value="pengaturan">Pengaturan</TabsTrigger>
           <TabsTrigger value="konten">Konten Ticker</TabsTrigger>
+          <TabsTrigger value="tema">Tema TV</TabsTrigger>
+          <TabsTrigger value="suara">Suara Adzan</TabsTrigger>
         </TabsList>
 
         <TabsContent value="perangkat" className="space-y-3 pt-4">
@@ -410,6 +528,262 @@ export default function TampilanTvPage() {
               </CardContent>
             </Card>
           ))}
+        </TabsContent>
+
+        <TabsContent value="tema" className="space-y-3 pt-4">
+          <Card style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
+            <CardHeader><CardTitle className="text-base">Tema Lengkap (10 Tema)</CardTitle></CardHeader>
+            <CardContent className="space-y-5">
+              <div className="space-y-2">
+                <Label>Layout (kalau bukan salah satu tema di bawah)</Label>
+                <Select value={theme.layoutStyle} onValueChange={(v) => setTheme({ ...theme, layoutStyle: v ?? 'classic', themeId: 'custom' })}>
+                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(LAYOUT_LABELS).map(([value, label]) => (
+                      <SelectItem key={value} value={value}>{label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              {(Object.keys(THEME_CATEGORY_LABELS) as ThemeCategory[]).map((cat) => (
+                <div key={cat} className="space-y-2">
+                  <Label>{THEME_CATEGORY_LABELS[cat]}</Label>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {THEME_TOKENS.filter((t) => t.category === cat).map((t) => {
+                      const active = theme.layoutStyle === 'themed' && theme.themeId === t.id;
+                      return (
+                        <button
+                          type="button"
+                          key={t.id}
+                          onClick={() => applyThemeToken(t.id)}
+                          className="flex items-center gap-2 rounded-lg border p-2 text-left text-xs"
+                          style={active ? { borderColor: '#14532D', background: '#DCEFE3' } : { borderColor: '#E4E2D9' }}
+                        >
+                          <span className="flex h-7 w-7 shrink-0 overflow-hidden rounded-md border border-black/10">
+                            <span style={{ background: t.bg, width: '50%', height: '100%' }} />
+                            <span style={{ background: t.accent, width: '50%', height: '100%' }} />
+                          </span>
+                          <span className="min-w-0 truncate">{t.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+
+          <Card style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
+            <CardHeader><CardTitle className="text-base">Background &amp; Jam</CardTitle></CardHeader>
+            <CardContent className="space-y-3">
+              <div className="space-y-2">
+                <Label>Jenis Background</Label>
+                <Select value={theme.backgroundType} onValueChange={(v) => setTheme({ ...theme, backgroundType: v as 'color' | 'image' })}>
+                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="color">Warna polos</SelectItem>
+                    <SelectItem value="image">Gambar</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              {theme.backgroundType === 'color' ? (
+                <div className="space-y-2">
+                  <Label>Warna Background</Label>
+                  <Input type="color" value={theme.backgroundColor} onChange={(e) => setTheme({ ...theme, backgroundColor: e.target.value, themeId: 'custom' })} className="h-10 w-20 p-1" />
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {theme.backgroundImages.map((url, i) => (
+                    <div key={i} className="flex items-center gap-2">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      {url && <img src={url} alt="Preview" className="h-12 w-20 shrink-0 rounded-md object-cover" />}
+                      <FilePicker accept="image/*" fileType="image" label="Ganti" onSelect={(u) => {
+                        const next = [...theme.backgroundImages]; next[i] = u; setTheme({ ...theme, backgroundImages: next });
+                      }} />
+                      <Button type="button" variant="ghost" size="sm" onClick={() => setTheme({ ...theme, backgroundImages: theme.backgroundImages.filter((_, idx) => idx !== i) })}>Hapus</Button>
+                    </div>
+                  ))}
+                  <FilePicker accept="image/*" fileType="image" label="Tambah gambar" onSelect={(u) => setTheme({ ...theme, backgroundImages: [...theme.backgroundImages, u] })} />
+                  {theme.backgroundImages.length > 1 && (
+                    <div className="space-y-1">
+                      <Label className="text-xs">Durasi tiap gambar (detik)</Label>
+                      <Input type="number" min={3} className="w-24" value={theme.backgroundSlideshowIntervalSec} onChange={(e) => setTheme({ ...theme, backgroundSlideshowIntervalSec: parseInt(e.target.value) || 15 })} />
+                    </div>
+                  )}
+                </div>
+              )}
+              <div className="space-y-2">
+                <Label>Gaya Jam</Label>
+                <Select value={theme.clockStyle} onValueChange={(v) => setTheme({ ...theme, clockStyle: v as 'digital' | 'analog' })}>
+                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="digital">Digital</SelectItem>
+                    <SelectItem value="analog">Analog</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label>Warna Aksen</Label>
+                <Input type="color" value={theme.accentColor} onChange={(e) => setTheme({ ...theme, accentColor: e.target.value, themeId: 'custom' })} className="h-10 w-20 p-1" />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
+            <CardHeader><CardTitle className="text-base">Ukuran Font</CardTitle></CardHeader>
+            <CardContent className="space-y-3">
+              <div className="flex items-center gap-3">
+                <Input type="text" inputMode="numeric" className="w-24" value={fontScaleText}
+                  onChange={(e) => setFontScaleText(e.target.value.replace(/[^0-9]/g, ''))}
+                  onBlur={() => commitScale(fontScaleText, setFontScaleText, 'fontScale', 25, 200)} />
+                <span className="text-sm" style={{ color: '#5B635C' }}>% skala semua teks</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <Input type="text" inputMode="numeric" className="w-24" value={prayerScaleText}
+                  onChange={(e) => setPrayerScaleText(e.target.value.replace(/[^0-9]/g, ''))}
+                  onBlur={() => commitScale(prayerScaleText, setPrayerScaleText, 'prayerTimesScale', 25, 300)} />
+                <span className="text-sm" style={{ color: '#5B635C' }}>% skala kartu jadwal sholat</span>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
+            <CardHeader><CardTitle className="text-base">Kepengurusan, Kajian &amp; Kas</CardTitle></CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex items-center justify-between">
+                <Label>Tampilkan Kas Masjid (layout klasik/kertas saja)</Label>
+                <Switch checked={theme.kasEnabled} onCheckedChange={(v) => setTheme({ ...theme, kasEnabled: v })} />
+              </div>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <Label>Tampilkan Kepengurusan Masjid</Label>
+                  <Switch checked={theme.kepengurusanEnabled} onCheckedChange={(v) => setTheme({ ...theme, kepengurusanEnabled: v })} />
+                </div>
+                {theme.kepengurusanEnabled && (
+                  <Select value={theme.kepengurusanDisplayMode} onValueChange={(v) => setTheme({ ...theme, kepengurusanDisplayMode: v as 'slideshow' | 'fixed' })}>
+                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="slideshow">Ikut bergilir di Slide</SelectItem>
+                      <SelectItem value="fixed">Patenkan di pojok layar</SelectItem>
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <Label>Tampilkan Jadwal Kajian</Label>
+                  <Switch checked={theme.kajianEnabled} onCheckedChange={(v) => setTheme({ ...theme, kajianEnabled: v })} />
+                </div>
+                {theme.kajianEnabled && (
+                  <Select value={theme.kajianDisplayMode} onValueChange={(v) => setTheme({ ...theme, kajianDisplayMode: v as 'slideshow' | 'fixed' })}>
+                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="slideshow">Ikut bergilir di Slide</SelectItem>
+                      <SelectItem value="fixed">Patenkan di pojok layar</SelectItem>
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
+            <CardHeader><CardTitle className="text-base">QRIS Kecil di Pojok Layar</CardTitle></CardHeader>
+            <CardContent className="space-y-3">
+              <p className="text-xs" style={{ color: '#5B635C' }}>Gambar QRIS-nya dari Pengaturan Masjid — di sini cuma atur tampil/tidaknya &amp; labelnya.</p>
+              <div className="flex items-center justify-between">
+                <Label>Tampilkan QRIS kecil permanen</Label>
+                <Switch checked={theme.qrisEnabled} onCheckedChange={(v) => setTheme({ ...theme, qrisEnabled: v })} />
+              </div>
+              <div className="space-y-2">
+                <Label>Label di bawah QRIS</Label>
+                <Input value={theme.qrisLabel} onChange={(e) => setTheme({ ...theme, qrisLabel: e.target.value })} />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
+            <CardHeader><CardTitle className="text-base">Pemberitahuan Harap Tenang</CardTitle></CardHeader>
+            <CardContent className="space-y-3">
+              <div className="space-y-2">
+                <Label>Judul besar</Label>
+                <Input value={theme.silentNoticeTitle} onChange={(e) => setTheme({ ...theme, silentNoticeTitle: e.target.value })} />
+              </div>
+              <div className="space-y-2">
+                <Label>Pesan</Label>
+                <Textarea value={theme.silentNoticeMessage} onChange={(e) => setTheme({ ...theme, silentNoticeMessage: e.target.value.slice(0, 500) })} rows={2} />
+              </div>
+              <div className="space-y-2">
+                <Label>Durasi tampil (detik)</Label>
+                <Input type="number" min={10} className="w-24" value={theme.silentNoticeDurationSec} onChange={(e) => setTheme({ ...theme, silentNoticeDurationSec: parseInt(e.target.value) || 90 })} />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Button style={{ background: '#14532D' }} disabled={savingTheme} onClick={saveTheme}>
+            {savingTheme ? 'Menyimpan...' : 'Simpan tema'}
+          </Button>
+        </TabsContent>
+
+        <TabsContent value="suara" className="space-y-3 pt-4">
+          <Card style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
+            <CardHeader><CardTitle className="text-base">Suara Iqomah</CardTitle></CardHeader>
+            <CardContent className="space-y-2">
+              <Label>Beep saat hitung mundur iqomah selesai</Label>
+              <p className="text-xs" style={{ color: '#5B635C' }}>Kosongkan untuk pakai beep bawaan.</p>
+              <div className="flex flex-wrap gap-2">
+                <FilePicker accept="audio/*" fileType="audio" label="Pilih file suara" onSelect={(url) => setTheme({ ...theme, iqomahBeepUrl: url })} />
+                {theme.iqomahBeepUrl && (
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setTheme({ ...theme, iqomahBeepUrl: '' })}>Pakai beep bawaan</Button>
+                )}
+                <Button type="button" variant="outline" size="sm" onClick={() => previewSound(theme.iqomahBeepUrl)}>Coba suara</Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
+            <CardHeader><CardTitle className="text-base">Suara Adzan</CardTitle></CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2 rounded-lg border p-3" style={{ borderColor: '#E4E2D9' }}>
+                <Label>Suara Default (dipakai saat mode &quot;Otomatis&quot;)</Label>
+                <div className="flex flex-wrap gap-2">
+                  <FilePicker accept="audio/*" fileType="audio" label="Pilih file suara" onSelect={(url) => setTheme({ ...theme, adzanDefaultSoundUrl: url })} />
+                  {theme.adzanDefaultSoundUrl && (
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setTheme({ ...theme, adzanDefaultSoundUrl: '' })}>Pakai beep bawaan</Button>
+                  )}
+                  <Button type="button" variant="outline" size="sm" onClick={() => previewSound(theme.adzanDefaultSoundUrl)}>Coba suara</Button>
+                </div>
+              </div>
+
+              {PRAYER_SOUND_ORDER.map((prayer) => {
+                const setting = theme.adzanSoundByPrayer[prayer] ?? { mode: 'off', url: '' };
+                return (
+                  <div key={prayer} className="space-y-2 rounded-lg border p-3" style={{ borderColor: '#E4E2D9' }}>
+                    <div className="flex items-center justify-between">
+                      <Label>{PRAYER_LABEL[prayer]}</Label>
+                      <Select value={setting.mode} onValueChange={(v) => setPrayerSoundMode(prayer, v as AdzanSound['mode'])}>
+                        <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="auto">Otomatis</SelectItem>
+                          <SelectItem value="off">Nonaktif</SelectItem>
+                          <SelectItem value="custom">Kustom</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {setting.mode === 'custom' && (
+                      <div className="flex flex-wrap gap-2">
+                        <FilePicker accept="audio/*" fileType="audio" label="Pilih file suara" onSelect={(url) => setPrayerSoundUrl(prayer, url)} />
+                        <Button type="button" variant="outline" size="sm" onClick={() => previewSound(setting.url)}>Coba suara</Button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              <Button style={{ background: '#14532D' }} disabled={savingTheme} onClick={saveTheme}>
+                {savingTheme ? 'Menyimpan...' : 'Simpan suara'}
+              </Button>
+            </CardContent>
+          </Card>
         </TabsContent>
       </Tabs>
     </div>

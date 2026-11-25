@@ -154,9 +154,10 @@ function topCategories(
 // BR-51/BR-52: cuma data yang diizinkan PRD bagian 7 yang masuk sini — tidak ada transaksi
 // satuan, nama donatur, email, HP, atau bukti. BR-53: friday_report null di luar jendelanya.
 export async function buildDisplayFeed(mosqueId: bigint) {
-  const [mosque, settings, funds, infaqJumatLast, tickers, slides] = await Promise.all([
+  const [mosque, settings, theme, funds, infaqJumatLast, tickers, slides] = await Promise.all([
     prisma.mosque.findUnique({ where: { id: mosqueId } }),
     prisma.tvDisplaySettings.findUnique({ where: { mosqueId } }),
+    prisma.displayTheme.findUnique({ where: { mosqueId } }),
     prisma.fund.findMany({ where: { mosqueId, isActive: true }, orderBy: { sortOrder: 'asc' } }),
     prisma.transaction.findFirst({
       where: { mosqueId, status: 'approved', category: { name: 'Infaq Jumat' } },
@@ -230,7 +231,48 @@ export async function buildDisplayFeed(mosqueId: bigint) {
       logo_url: mosque.logoPath,
       timezone: mosque.timezone,
       qris_url: mosque.qrisImagePath,
+      // Fase 2 unifikasi: pindahan Firestore mosque/config — dipakai client /display buat
+      // hitung jadwal sholat sendiri (lib/prayer-times.ts), bukan dihitung di server ini
+      // (PRD keuangan sengaja tidak mengubah cara hitung jadwal sholat yang sudah ada).
+      latitude: mosque.latitude,
+      longitude: mosque.longitude,
+      calcMethod: mosque.calcMethod,
+      iqomahDelays: {
+        Fajr: 20, Dhuhr: 10, Asr: 10, Maghrib: 5, Isha: 10,
+        ...(mosque.iqomahDelays as object | null),
+      },
     },
+    // Fase 2 unifikasi: pindahan Firestore settings/display (lib/types.ts DisplaySettings) —
+    // dirender apa adanya oleh app/display/page.tsx, bentuknya SENGAJA sama dengan interface lama.
+    // (id/mosqueId BigInt dibuang — NextResponse.json tidak bisa serialize BigInt, dan client
+    // tidak butuh keduanya sama sekali.)
+    theme: theme
+      ? {
+          backgroundType: theme.backgroundType,
+          backgroundColor: theme.backgroundColor,
+          backgroundImages: (theme.backgroundImages as string[] | null) ?? [],
+          backgroundSlideshowIntervalSec: theme.backgroundSlideshowIntervalSec,
+          clockStyle: theme.clockStyle,
+          accentColor: theme.accentColor,
+          themeId: theme.themeId,
+          layoutStyle: theme.layoutStyle,
+          adzanDefaultSoundUrl: theme.adzanDefaultSoundUrl,
+          adzanSoundByPrayer: theme.adzanSoundByPrayer,
+          iqomahBeepUrl: theme.iqomahBeepUrl,
+          qrisEnabled: theme.qrisEnabled,
+          qrisLabel: theme.qrisLabel,
+          silentNoticeDurationSec: theme.silentNoticeDurationSec,
+          silentNoticeTitle: theme.silentNoticeTitle,
+          silentNoticeMessage: theme.silentNoticeMessage,
+          kepengurusanEnabled: theme.kepengurusanEnabled,
+          kepengurusanDisplayMode: theme.kepengurusanDisplayMode,
+          kajianEnabled: theme.kajianEnabled,
+          kajianDisplayMode: theme.kajianDisplayMode,
+          kasEnabled: theme.kasEnabled,
+          fontScale: theme.fontScale,
+          prayerTimesScale: theme.prayerTimesScale,
+        }
+      : null,
     duties: {
       friday_khatib: await nextDutyPerson(mosqueId, 'friday_khatib'),
       imam: await nextDutyPerson(mosqueId, 'imam'),
