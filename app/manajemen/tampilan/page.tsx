@@ -123,6 +123,7 @@ export default function TampilanTvPage() {
   const [slideAnnouncement, setSlideAnnouncement] = useState('');
   const [slideDuration, setSlideDuration] = useState('15');
   const [slideFile, setSlideFile] = useState<File | null>(null);
+  const [slideMediaUrl, setSlideMediaUrl] = useState<string | null>(null);
   const [slideLabel, setSlideLabel] = useState('');
   const [slideScheduleEnabled, setSlideScheduleEnabled] = useState(false);
   const [slideStartTime, setSlideStartTime] = useState('18:00');
@@ -263,7 +264,7 @@ export default function TampilanTvPage() {
   async function addSlide() {
     if (!mosqueId) return;
     if (slideType === 'program_progress' && !slideProgramId) return toast.error('Pilih program');
-    if (slideType === 'media' && !slideFile) return toast.error('Pilih file media');
+    if (slideType === 'media' && !slideFile && !slideMediaUrl) return toast.error('Pilih file media');
     setAddingSlide(true);
     try {
       const formData = new FormData();
@@ -272,8 +273,12 @@ export default function TampilanTvPage() {
       formData.append('durationSeconds', slideDuration);
       if (slideType === 'program_progress') formData.append('programId', slideProgramId);
       if (slideType === 'announcement') formData.append('announcementText', slideAnnouncement);
-      if (slideType === 'media' && slideFile) {
-        formData.append('file', slideFile);
+      if (slideType === 'media' && (slideFile || slideMediaUrl)) {
+        if (slideFile) {
+          formData.append('file', slideFile);
+        } else if (slideMediaUrl) {
+          formData.append('mediaPath', decodeURIComponent(slideMediaUrl.replace(/^\/api\/files\//, '')));
+        }
         formData.append('label', slideLabel);
         formData.append('scheduleEnabled', slideScheduleEnabled ? '1' : '0');
         if (slideScheduleEnabled) {
@@ -286,7 +291,7 @@ export default function TampilanTvPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Gagal menambah slide');
       toast.success('Slide ditambahkan');
-      setSlideProgramId(''); setSlideAnnouncement(''); setSlideFile(null); setSlideDuration('15');
+      setSlideProgramId(''); setSlideAnnouncement(''); setSlideFile(null); setSlideMediaUrl(null); setSlideDuration('15');
       setSlideLabel(''); setSlideScheduleEnabled(false); setSlideStartTime('18:00'); setSlideEndTime('20:00');
       load();
     } catch (err) {
@@ -449,7 +454,31 @@ export default function TampilanTvPage() {
                 <>
                   <div className="space-y-2">
                     <Label>File (gambar/video)</Label>
-                    <input type="file" accept="image/*,video/mp4,video/webm" onChange={(e) => setSlideFile(e.target.files?.[0] ?? null)} />
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="file"
+                        accept="image/*,video/mp4,video/webm"
+                        onChange={(e) => {
+                          setSlideFile(e.target.files?.[0] ?? null);
+                          setSlideMediaUrl(null);
+                        }}
+                      />
+                      <span className="text-xs" style={{ color: '#5B635C' }}>atau</span>
+                      <FilePicker
+                        accept="image/*"
+                        fileType="image"
+                        label="Pilih dari file yang ada"
+                        onSelect={(url) => {
+                          setSlideMediaUrl(url);
+                          setSlideFile(null);
+                        }}
+                      />
+                    </div>
+                    {slideMediaUrl && (
+                      <p className="text-xs" style={{ color: '#5B635C' }}>
+                        Dipilih: {decodeURIComponent(slideMediaUrl.replace(/^\/api\/files\//, ''))}
+                      </p>
+                    )}
                   </div>
                   <div className="space-y-2">
                     <Label>Label (opsional)</Label>

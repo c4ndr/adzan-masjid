@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getCurrentUser } from '@/lib/manajemen/session';
 import { requireAction } from '@/lib/manajemen/guard';
-import { saveDisplayMedia, guessMediaType } from '@/lib/manajemen/display';
+import { saveDisplayMedia, resolveExistingMedia, guessMediaType } from '@/lib/manajemen/display';
 import { writeAuditLog } from '@/lib/manajemen/audit';
 import { getClientIp } from '@/lib/manajemen/request-ip';
 import type { DisplaySlideType } from '@prisma/client';
@@ -66,11 +66,19 @@ export async function POST(req: NextRequest) {
 
   let mediaPath: string | null = null;
   const file = formData!.get('file');
+  const existingMediaPath = formData!.get('mediaPath');
   if (type === 'media') {
-    if (!(file instanceof File)) return NextResponse.json({ error: 'Slide Media wajib pilih file' }, { status: 400 });
-    const saved = await saveDisplayMedia(file);
-    if ('error' in saved) return NextResponse.json({ error: saved.error }, { status: 400 });
-    mediaPath = saved.fileName;
+    if (file instanceof File) {
+      const saved = await saveDisplayMedia(file);
+      if ('error' in saved) return NextResponse.json({ error: saved.error }, { status: 400 });
+      mediaPath = saved.fileName;
+    } else if (typeof existingMediaPath === 'string' && existingMediaPath) {
+      const resolved = await resolveExistingMedia(existingMediaPath);
+      if ('error' in resolved) return NextResponse.json({ error: resolved.error }, { status: 400 });
+      mediaPath = resolved.fileName;
+    } else {
+      return NextResponse.json({ error: 'Slide Media wajib pilih file' }, { status: 400 });
+    }
   }
 
   const durationRaw = formData!.get('durationSeconds');

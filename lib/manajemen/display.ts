@@ -63,6 +63,19 @@ export async function saveDisplayMedia(file: File): Promise<{ fileName: string }
   return { fileName };
 }
 
+// Dipakai saat admin pilih file yang SUDAH ada di folder upload (lewat FilePicker) alih-alih
+// upload baru — path.basename buang komponen folder apa pun biar tidak bisa baca file di luar
+// DISPLAY_UPLOADS_DIR, lalu dicek benar ada & tipenya didukung sebelum dipakai sebagai mediaPath.
+export async function resolveExistingMedia(fileName: string): Promise<{ fileName: string } | { error: string }> {
+  const name = path.basename(fileName);
+  const ext = path.extname(name).toLowerCase();
+  if (!MEDIA_EXT.has(ext)) return { error: 'Tipe file tidak didukung. Hanya gambar atau video.' };
+
+  const exists = await stat(path.join(DISPLAY_UPLOADS_DIR, name)).then(() => true).catch(() => false);
+  if (!exists) return { error: 'File tidak ditemukan di folder upload.' };
+  return { fileName: name };
+}
+
 function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
