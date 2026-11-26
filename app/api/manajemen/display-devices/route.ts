@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getCurrentUser } from '@/lib/manajemen/session';
 import { requireAction } from '@/lib/manajemen/guard';
-import { generateDeviceToken } from '@/lib/manajemen/display';
+import { claimPairingCode } from '@/lib/manajemen/display';
 import { writeAuditLog } from '@/lib/manajemen/audit';
 import { getClientIp } from '@/lib/manajemen/request-ip';
 
@@ -32,8 +32,10 @@ export async function GET(req: NextRequest) {
   });
 }
 
-// BR-50: tautan pemasangan cuma ditampilkan SEKALI, saat perangkat dibuat — token aslinya
-// tidak pernah bisa diambil lagi setelah response ini (cuma hash yang disimpan).
+// Pemasangan TV tanpa ketik token manual (~/.claude/plans/melodic-puzzling-teacup.md) —
+// admin ketik/scan kode 6 karakter yang TAMPIL DI TV (bukan mengetik token panjang di TV
+// itu sendiri). Token device asli tetap acak 32-byte seperti sebelumnya (BR-50), cuma cara
+// nganternya ke TV yang berubah: lewat polling kode pendek, bukan link sekali-tampil.
 export async function POST(req: NextRequest) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -41,27 +43,27 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const mosqueId = BigInt(body?.mosqueId || '0');
   const name = typeof body?.name === 'string' ? body.name.trim() : '';
+  const code = typeof body?.code === 'string' ? body.code.trim().toUpperCase() : '';
 
-  if (!mosqueId || !name) return NextResponse.json({ error: 'Nama perangkat wajib diisi' }, { status: 400 });
+  if (!mosqueId || !name || !code) {
+    return NextResponse.json({ error: 'Kode dari TV dan nama perangkat wajib diisi' }, { status: 400 });
+  }
 
   const guard = await requireAction(user, mosqueId, 'manageTvDisplay');
   if ('error' in guard) return guard.error;
 
-  const { token, tokenHash } = generateDeviceToken();
-  const device = await prisma.displayDevice.create({ data: { mosqueId, name, tokenHash } });
+  const result = await claimPairingCode(code, mosqueId, name);
+  if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 });
 
   await writeAuditLog({
     mosqueId,
     userId: user.id,
     action: 'display_device.created',
     entityType: 'display_device',
-    entityId: device.id.toString(),
+    entityId: result.deviceId.toString(),
     after: { name },
     ipAddress: getClientIp(req),
   });
 
-  return NextResponse.json({
-    device: { id: device.id.toString(), name: device.name },
-    pairUrl: `/display?pair=${token}`,
-  });
+  return NextResponse.json({ device: { id: result.deviceId.toString(), name } });
 }

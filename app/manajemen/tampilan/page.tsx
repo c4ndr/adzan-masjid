@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useManajemenAuth } from '@/lib/manajemen/auth-context';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -112,8 +113,10 @@ export default function TampilanTvPage() {
   const [showExpenseDetail, setShowExpenseDetail] = useState(false);
   const [refreshSeconds, setRefreshSeconds] = useState(60);
 
+  const searchParams = useSearchParams();
   const [deviceName, setDeviceName] = useState('');
-  const [pairInfo, setPairInfo] = useState<{ name: string; url: string } | null>(null);
+  const [pairCode, setPairCode] = useState('');
+  const [addingDevice, setAddingDevice] = useState(false);
 
   const [slideType, setSlideType] = useState<SlideType>('media');
   const [slideProgramId, setSlideProgramId] = useState('');
@@ -163,18 +166,35 @@ export default function TampilanTvPage() {
     return () => clearTimeout(t);
   }, [mosqueId]);
 
+  // Hasil scan QR dari layar TV (?pairCode=XXXXXX) — auto-isi field kode supaya admin cuma
+  // perlu scan + isi nama perangkat, tidak perlu ketik kode manual.
+  useEffect(() => {
+    const fromQr = searchParams.get('pairCode');
+    if (fromQr) setPairCode(fromQr.toUpperCase());
+  }, [searchParams]);
+
   async function addDevice() {
-    if (!mosqueId || !deviceName.trim()) return;
-    const res = await fetch('/api/manajemen/display-devices', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mosqueId, name: deviceName.trim() }),
-    });
-    const data = await res.json();
-    if (!res.ok) return toast.error(data.error || 'Gagal menambah perangkat');
-    setPairInfo({ name: deviceName.trim(), url: `${window.location.origin}${data.pairUrl}` });
-    setDeviceName('');
-    load();
+    if (!mosqueId || !deviceName.trim() || !pairCode.trim()) {
+      return toast.error('Kode dari TV dan nama perangkat wajib diisi');
+    }
+    setAddingDevice(true);
+    try {
+      const res = await fetch('/api/manajemen/display-devices', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mosqueId, name: deviceName.trim(), code: pairCode.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal menghubungkan perangkat');
+      toast.success(`TV "${deviceName.trim()}" berhasil terhubung`);
+      setDeviceName('');
+      setPairCode('');
+      load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal menghubungkan perangkat');
+    } finally {
+      setAddingDevice(false);
+    }
   }
 
   async function revokeDevice(id: string) {
@@ -355,23 +375,31 @@ export default function TampilanTvPage() {
         </TabsList>
 
         <TabsContent value="perangkat" className="space-y-3 pt-4">
-          {pairInfo && (
-            <Card style={{ borderColor: '#14532D', borderRadius: 16, background: '#DCEFE3' }}>
-              <CardContent className="space-y-2 py-4">
-                <p className="font-medium" style={{ color: '#14532D' }}>Tautan pemasangan &quot;{pairInfo.name}&quot; (cuma tampil sekali ini saja!)</p>
-                <p className="break-all rounded-md bg-white p-2 text-sm" style={{ color: '#1A1D1A' }}>{pairInfo.url}</p>
-                <p className="text-xs" style={{ color: '#14532D' }}>Buka tautan ini SEKALI di browser TV, lalu catat/screenshot sekarang — tidak bisa dilihat lagi setelah ini.</p>
-                <Button size="sm" variant="outline" onClick={() => setPairInfo(null)}>Tutup</Button>
-              </CardContent>
-            </Card>
-          )}
+          <Card style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
+            <CardHeader><CardTitle className="text-base">Hubungkan TV baru</CardTitle></CardHeader>
+            <CardContent className="space-y-3">
+              <p className="text-xs" style={{ color: '#5B635C' }}>
+                Nyalakan TV, buka halaman tampilan — TV akan menunjukkan kode 6 karakter + QR. Scan QR itu
+                dengan kamera HP ini (kode terisi otomatis), atau ketik manual di bawah.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Input
+                  className="w-40 text-center font-mono uppercase tracking-widest"
+                  placeholder="KODE TV"
+                  maxLength={6}
+                  value={pairCode}
+                  onChange={(e) => setPairCode(e.target.value.toUpperCase())}
+                />
+                <Input className="flex-1" placeholder="Nama perangkat, mis. TV Ruang Utama" value={deviceName} onChange={(e) => setDeviceName(e.target.value)} />
+                <Button onClick={addDevice} disabled={addingDevice} style={{ background: '#14532D' }}>
+                  {addingDevice ? 'Menghubungkan...' : '+ Hubungkan TV'}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
           <Card style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
             <CardHeader><CardTitle className="text-base">Perangkat TV</CardTitle></CardHeader>
             <CardContent className="space-y-3">
-              <div className="flex gap-2">
-                <Input className="flex-1" placeholder="Nama perangkat, mis. TV Ruang Utama" value={deviceName} onChange={(e) => setDeviceName(e.target.value)} />
-                <Button onClick={addDevice} style={{ background: '#14532D' }}>+ Tambah perangkat TV</Button>
-              </div>
               {devices.map((d) => (
                 <div key={d.id} className="flex items-center justify-between gap-3 rounded-md border p-3" style={{ borderColor: '#E4E2D9' }}>
                   <div>

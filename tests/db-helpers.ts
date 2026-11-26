@@ -32,6 +32,7 @@ export async function resetDb() {
   await prisma.displayTheme.deleteMany();
   await prisma.contentTicker.deleteMany();
   await prisma.displayDevice.deleteMany();
+  await prisma.displayPairingCode.deleteMany();
   await prisma.announcement.deleteMany();
   await prisma.mosqueCommittee.deleteMany();
   await prisma.weeklyClass.deleteMany();

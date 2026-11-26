@@ -1201,16 +1201,76 @@ function SplashScreen({ logoUrl, mosqueName }: { logoUrl: string | null; mosqueN
   );
 }
 
-// Bagian 7 PRD Tahap 7: tanpa token perangkat tersimpan, TV ini belum "dikenal" sistem
-// keuangan — tampilkan layar ini sampai pengurus membuka tautan pemasangan dari menu
-// Tampilan TV (sekali saja; token lalu disimpan di localStorage browser TV).
-function NotPairedScreen() {
+// Pemasangan TV tanpa ketik token manual (~/.claude/plans/melodic-puzzling-teacup.md):
+// TV ini belum "dikenal" sistem — TAMPILKAN kode pendek + QR, tidak pernah perlu mengetik
+// apa pun di sini. Admin yang ketik/scan kode ini di HP-nya sendiri (lewat menu Tampilan TV
+// > Perangkat). Begitu admin konfirmasi, TV otomatis dapat token & lanjut sendiri.
+function NotPairedScreen({ onPaired }: { onPaired: (token: string) => void }) {
+  const [code, setCode] = useState<string | null>(null);
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const pollRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
+
+  async function requestNewCode() {
+    try {
+      const res = await fetch('/api/display/pairing-code', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal membuat kode');
+      setCode(data.code);
+      setError(null);
+      const QRCode = (await import('qrcode')).default;
+      const url = `${window.location.origin}/manajemen/tampilan?pairCode=${data.code}`;
+      setQrDataUrl(await QRCode.toDataURL(url, { margin: 1, width: 240 }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal membuat kode');
+    }
+  }
+
+  useEffect(() => {
+    requestNewCode();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!code) return;
+    clearInterval(pollRef.current);
+    pollRef.current = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/display/pairing-code/${code}`);
+        const data = await res.json();
+        if (data.status === 'claimed' && data.token) {
+          clearInterval(pollRef.current);
+          onPaired(data.token);
+        } else if (data.status === 'expired') {
+          // Kode ini sudah mati — minta yang baru supaya layar TV selalu menampilkan kode hidup.
+          clearInterval(pollRef.current);
+          requestNewCode();
+        }
+      } catch {
+        // Gagal poll sesaat (jaringan) — biarkan, coba lagi di interval berikutnya.
+      }
+    }, 3000);
+    return () => clearInterval(pollRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [code]);
+
   return (
-    <div className="flex h-screen w-screen flex-col items-center justify-center gap-4 bg-slate-950 text-center text-white">
-      <Landmark className="size-20 text-white/50" />
-      <p className="max-w-md px-6 text-lg text-white/80">
-        Perangkat belum terhubung — minta pengurus membuat tautan di menu Tampilan TV.
-      </p>
+    <div className="flex h-screen w-screen flex-col items-center justify-center gap-6 bg-slate-950 text-center text-white">
+      <Landmark className="size-16 text-white/50" />
+      <p className="max-w-md px-6 text-lg text-white/80">Hubungkan TV ini lewat menu Tampilan TV di HP pengurus</p>
+
+      {error && <p className="text-sm text-red-400">{error}</p>}
+
+      {code && (
+        <div className="flex flex-col items-center gap-4">
+          {qrDataUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={qrDataUrl} alt="QR pemasangan" className="rounded-xl bg-white p-3" width={200} height={200} />
+          )}
+          <p className="text-sm uppercase tracking-widest text-white/50">atau ketik kode ini</p>
+          <p className="font-mono text-6xl font-bold tracking-[0.3em]">{code}</p>
+        </div>
+      )}
     </div>
   );
 }
@@ -1894,7 +1954,20 @@ export default function DisplayPage() {
   // Bagian 7 PRD: belum dicek sama sekali (baru nyala) -> tetap layar pembuka biasa;
   // sudah dicek dan memang tidak ada token tersimpan -> NotPairedScreen.
   if (deviceToken === undefined) return <SplashScreen logoUrl={fallbackLogoUrl} mosqueName={mosqueName} />;
-  if (deviceToken === null) return <NotPairedScreen />;
+  if (deviceToken === null) {
+    return (
+      <NotPairedScreen
+        onPaired={(token) => {
+          try {
+            localStorage.setItem(TV_TOKEN_STORAGE_KEY, token);
+          } catch {
+            // Private mode/localStorage diblokir — token tetap dipakai untuk sesi ini saja.
+          }
+          setDeviceToken(token);
+        }}
+      />
+    );
+  }
 
   const hasCoords = !!(mosque && mosque.latitude && mosque.longitude);
   const showSplash = !splashTimedOut && (!mosqueLoaded || !settingsLoaded || (hasCoords && !timings));

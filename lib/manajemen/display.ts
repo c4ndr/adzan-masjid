@@ -83,6 +83,86 @@ export async function verifyDeviceToken(token: string) {
   return device;
 }
 
+// Pemasangan TV tanpa ketik token manual (~/.claude/plans/melodic-puzzling-teacup.md) — TV
+// cuma TAMPILKAN kode pendek ini + QR, admin yang ketik/scan di HP-nya sendiri. Charset
+// sengaja tanpa huruf/angka ambigu (hindari O/0, I/1/L) supaya transkripsi dari layar TV ke
+// HP tidak salah baca.
+const PAIRING_CODE_CHARSET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const PAIRING_CODE_LENGTH = 6;
+const PAIRING_CODE_TTL_MS = 10 * 60 * 1000;
+const MAX_UNEXPIRED_PAIRING_CODES = 50; // jaga-jaga loop/bug, bukan anti-abuse serius (skala pilot)
+
+function randomPairingCode(): string {
+  const bytes = randomBytes(PAIRING_CODE_LENGTH);
+  let code = '';
+  for (let i = 0; i < PAIRING_CODE_LENGTH; i++) {
+    code += PAIRING_CODE_CHARSET[bytes[i] % PAIRING_CODE_CHARSET.length];
+  }
+  return code;
+}
+
+// TV panggil ini saat belum punya token tersimpan — bikin kode baru 6 karakter, kedaluwarsa
+// 10 menit. Baris yang sudah lewat kedaluwarsanya dibuang dulu (pembersihan sederhana, tabel
+// ini selalu kecil) sebelum cek batas & bikin baris baru.
+export async function createPairingCode(): Promise<{ code: string; expiresAt: Date }> {
+  await prisma.displayPairingCode.deleteMany({ where: { expiresAt: { lt: new Date() } } });
+
+  const unexpiredCount = await prisma.displayPairingCode.count();
+  if (unexpiredCount >= MAX_UNEXPIRED_PAIRING_CODES) {
+    throw new Error('Terlalu banyak kode pemasangan belum terpakai, coba lagi sebentar');
+  }
+
+  const expiresAt = new Date(Date.now() + PAIRING_CODE_TTL_MS);
+  // Collision 6-karakter dari 32 simbol (~1 miliar kombinasi) praktis mustahil, tapi retry
+  // singkat tetap aman kalau suatu hari ternyata kebentur @unique.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      const row = await prisma.displayPairingCode.create({ data: { code: randomPairingCode(), expiresAt } });
+      return { code: row.code, expiresAt: row.expiresAt };
+    } catch (err) {
+      if (!(err instanceof Error) || !err.message.includes('Unique constraint') || attempt === 4) throw err;
+    }
+  }
+  throw new Error('Gagal membuat kode pemasangan');
+}
+
+// TV polling ini tiap beberapa detik. Begitu claimedToken terisi (admin sudah konfirmasi di
+// HP-nya), baris langsung DIHAPUS supaya kode itu tidak bisa diambil/diklaim dua kali (sekali
+// pakai, sama prinsip BR-50 buat token device aslinya).
+export async function consumePairingCode(
+  code: string
+): Promise<{ status: 'waiting' } | { status: 'expired' } | { status: 'claimed'; token: string }> {
+  const row = await prisma.displayPairingCode.findUnique({ where: { code } });
+  if (!row || row.expiresAt.getTime() < Date.now()) return { status: 'expired' };
+  if (!row.claimedToken) return { status: 'waiting' };
+
+  await prisma.displayPairingCode.delete({ where: { id: row.id } });
+  return { status: 'claimed', token: row.claimedToken };
+}
+
+// Admin panggil ini setelah mengetik/scan kode dari TV + nama perangkat. Bikin DisplayDevice
+// asli (token device sungguhan, BUKAN kode pendek ini) seperti pemasangan manual sebelumnya,
+// lalu titipkan token itu ke baris kode supaya TV yang polling bisa mengambilnya sekali.
+export async function claimPairingCode(
+  code: string,
+  mosqueId: bigint,
+  name: string
+): Promise<{ ok: true; deviceId: bigint } | { ok: false; error: string }> {
+  const row = await prisma.displayPairingCode.findUnique({ where: { code } });
+  if (!row || row.expiresAt.getTime() < Date.now()) {
+    return { ok: false, error: 'Kode sudah kedaluwarsa atau tidak ditemukan — minta TV menampilkan kode baru' };
+  }
+  if (row.claimedToken) {
+    return { ok: false, error: 'Kode ini sudah pernah dipakai' };
+  }
+
+  const { token, tokenHash } = generateDeviceToken();
+  const device = await prisma.displayDevice.create({ data: { mosqueId, name, tokenHash } });
+  await prisma.displayPairingCode.update({ where: { id: row.id }, data: { claimedToken: token, claimedAt: new Date() } });
+
+  return { ok: true, deviceId: device.id };
+}
+
 // Rate limit 10 req/menit per token (bagian 7 PRD) — in-memory, cukup buat satu proses
 // next-server standalone di server ini (bukan sistem terdistribusi), jadi tidak perlu
 // nulis ke database tiap poll TV (beda dari rate limit login yang memang perlu diaudit).

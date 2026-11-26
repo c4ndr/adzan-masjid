@@ -679,3 +679,20 @@ model ApkRelease {
 
   @@map("apk_releases")
 }
+
+// Jembatan pemasangan TV tanpa ketik token manual (lihat ~/.claude/plans/
+// melodic-puzzling-teacup.md) — TV cuma TAMPILKAN kode pendek ini + QR, admin yang
+// ketik/scan di HP-nya sendiri. SENGAJA tidak punya mosqueId: belum diketahui saat kode
+// dibuat (TV belum tahu masjid mana), baru terisi lewat DisplayDevice setelah diklaim.
+// Baris dihapus begitu TV berhasil mengambil claimedToken sekali (sekali pakai, sama
+// prinsip BR-50 token device asli).
+model DisplayPairingCode {
+  id           BigInt    @id @default(autoincrement())
+  code         String    @unique
+  createdAt    DateTime  @default(now()) @map("created_at")
+  expiresAt    DateTime  @map("expires_at")
+  claimedToken String?   @map("claimed_token")
+  claimedAt    DateTime? @map("claimed_at")
+
+  @@map("display_pairing_codes")
+}
