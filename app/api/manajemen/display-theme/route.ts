@@ -15,13 +15,13 @@ const STRING_FIELDS = [
   'silentNoticeTitle',
   'silentNoticeMessage',
   'committeeDisplayStyle',
+  'tickerInfoMode',
 ] as const;
 const NULLABLE_STRING_FIELDS = ['adzanDefaultSoundUrl', 'iqomahBeepUrl'] as const;
 const BOOL_FIELDS = [
   'kepengurusanEnabled',
   'kajianEnabled',
   'kasEnabled',
-  'tickerInfoEnabled',
   'haditsFullscreenEnabled',
   'silentNoticeEnabled',
   'phbiEnabled',

@@ -19,11 +19,21 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const body = await req.json().catch(() => null);
   const data: Record<string, unknown> = {};
   if (typeof body?.isActive === 'boolean') data.isActive = body.isActive;
-  if (typeof body?.translation === 'string' && body.translation.trim()) data.translation = body.translation.trim();
+  if (typeof body?.translation === 'string' || body?.translation === null) data.translation = body?.translation?.trim?.() || null;
   if (typeof body?.arabicText === 'string' || body?.arabicText === null) data.arabicText = body?.arabicText?.trim?.() || null;
   if (typeof body?.latinText === 'string' || body?.latinText === null) data.latinText = body?.latinText?.trim?.() || null;
 
   if (Object.keys(data).length === 0) return NextResponse.json({ error: 'Tidak ada perubahan' }, { status: 400 });
+
+  // Setelah perubahan, minimal satu dari ketiganya tetap harus terisi (tidak boleh kosong semua).
+  const merged = {
+    arabicText: 'arabicText' in data ? data.arabicText : ticker.arabicText,
+    latinText: 'latinText' in data ? data.latinText : ticker.latinText,
+    translation: 'translation' in data ? data.translation : ticker.translation,
+  };
+  if (!merged.arabicText && !merged.latinText && !merged.translation) {
+    return NextResponse.json({ error: 'Isi minimal salah satu dari teks Arab/Latin/Terjemahan' }, { status: 400 });
+  }
 
   await prisma.contentTicker.update({ where: { id: ticker.id }, data });
 

@@ -60,7 +60,7 @@ interface TvFeedContentTicker {
   category: 'hadith' | 'prayer' | 'intention' | 'announcement';
   arabic: string | null;
   latin: string | null;
-  translation: string;
+  translation: string | null;
 }
 
 interface TvFeedFund {
@@ -194,7 +194,7 @@ const DEFAULT_SETTINGS: DisplaySettings = {
   committeeDisplayStyle: 'table',
   kajianEnabled: true,
   kasEnabled: true,
-  tickerInfoEnabled: true,
+  tickerInfoMode: 'all',
   haditsFullscreenEnabled: true,
   silentNoticeEnabled: true,
   phbiEnabled: true,
@@ -1364,7 +1364,9 @@ export default function DisplayPage() {
     setHadits(
       tvFeed.content_tickers.map((t, i) => ({
         id: `ct-${i}`,
-        text: t.translation,
+        // Ketiganya opsional (lihat tab Konten Ticker) — prioritaskan terjemahan (paling gampang
+        // dibaca umum), lalu latin, baru arab kalau cuma itu yang diisi.
+        text: t.translation || t.latin || t.arabic || '',
         source: '',
         prayer: 'Fajr',
         category: TV_FEED_CATEGORY_MAP[t.category],
@@ -1655,15 +1657,47 @@ export default function DisplayPage() {
       .catch(() => {});
   }, [hijri, dateKey]);
 
+  // Gabungan semua konten ticker (ContentTicker MySQL: Hadits/Doa/Niat/Pengumuman) + Pengumuman
+  // (Announcement MySQL, Konten TV) dikelompokkan per kategori — SATU sumber dipakai bareng oleh
+  // ticker bawah (klasik/kertas, di bawah) dan Kartu Hadits tema "Tema Lengkap" (lihat bagian
+  // bawah file), supaya Pengumuman dari Konten TV ikut tampil di kedua tempat, bukan cuma ticker
+  // klasik seperti sebelumnya (Tema Lengkap sebelumnya tidak pernah menampilkannya sama sekali).
+  const contentByCategory = useMemo(() => {
+    const groups: Record<ContentCategory, Hadits[]> = { hadits: [], doa: [], niat: [], pengumuman: [] };
+    for (const h of hadits) groups[h.category].push(h);
+    announcements.forEach((a, i) => {
+      groups.pengumuman.push({
+        id: `ann-${i}`,
+        text: a.text,
+        source: '',
+        prayer: 'Fajr',
+        category: 'pengumuman',
+        active: true,
+        order: groups.pengumuman.length,
+        createdBy: '',
+        createdAt: 0,
+      });
+    });
+    return groups;
+  }, [hadits, announcements]);
+
+  // 'all' = semua kategori ikut, 'none' = tidak ada, atau satu kategori spesifik saja.
+  const activeTickerCategories = useMemo(
+    () =>
+      settings.tickerInfoMode === 'none'
+        ? []
+        : settings.tickerInfoMode === 'all'
+          ? CONTENT_CATEGORY_ORDER
+          : [settings.tickerInfoMode],
+    [settings.tickerInfoMode]
+  );
+
   const tickerItems = useMemo(
     () =>
-      settings.tickerInfoEnabled
-        ? [
-            ...announcements.map((a) => a.text),
-            ...hadits.map((h) => h.text + (h.source ? ` — ${h.source}` : '')),
-          ]
-        : [],
-    [settings.tickerInfoEnabled, announcements, hadits]
+      activeTickerCategories
+        .flatMap((c) => contentByCategory[c])
+        .map((h) => h.text + (h.source ? ` — ${h.source}` : '')),
+    [activeTickerCategories, contentByCategory]
   );
 
   const tickerText = tickerItems.join('     •     ');
@@ -1755,15 +1789,11 @@ export default function DisplayPage() {
   // supaya tetap terbaca dari jarak jauh/TV dipasang tinggi. Kontennya digilir PER KATEGORI
   // (Hadits/Doa/Niat/Pengumuman) biar label kartu selalu sesuai isi yang sedang tampil, bukan
   // dicampur jadi satu teks panjang dengan label "Hadits" yang bisa salah kalau isinya ternyata Doa.
-  const haditsByCategory = useMemo(() => {
-    const groups: Record<ContentCategory, Hadits[]> = { hadits: [], doa: [], niat: [], pengumuman: [] };
-    for (const h of hadits) groups[h.category].push(h);
-    return groups;
-  }, [hadits]);
-
+  // Pakai contentByCategory yang sama dengan ticker klasik (lihat atas) — dibatasi activeTickerCategories
+  // (mode "Ticker Info bawah") supaya konsisten: pilih 1 kategori/semua/tidak ada berlaku di kedua tempat.
   const nonEmptyHaditsCategories = useMemo(
-    () => CONTENT_CATEGORY_ORDER.filter((c) => haditsByCategory[c].length > 0),
-    [haditsByCategory]
+    () => activeTickerCategories.filter((c) => contentByCategory[c].length > 0),
+    [activeTickerCategories, contentByCategory]
   );
 
   useEffect(() => {
@@ -1783,12 +1813,12 @@ export default function DisplayPage() {
 
   const hadisTickerText = useMemo(
     () =>
-      settings.tickerInfoEnabled
-        ? haditsByCategory[activeHaditsCategory]
+      nonEmptyHaditsCategories.length > 0
+        ? contentByCategory[activeHaditsCategory]
             .map((h) => h.text + (h.source ? ` — ${h.source}` : ''))
             .join('     •     ')
         : '',
-    [settings.tickerInfoEnabled, haditsByCategory, activeHaditsCategory]
+    [nonEmptyHaditsCategories, contentByCategory, activeHaditsCategory]
   );
   const hadisTickerDurationSec = Math.max(20, hadisTickerText.length * 0.15);
 

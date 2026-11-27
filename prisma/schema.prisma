@@ -550,7 +550,9 @@ model ContentTicker {
   category    ContentTickerCategory
   arabicText  String?               @map("arabic_text") @db.Text
   latinText   String?               @map("latin_text") @db.Text
-  translation String                @db.Text
+  // Ketiganya (arab/latin/terjemah) opsional — validasi "minimal salah satu diisi" di API,
+  // bukan di skema (MySQL tidak punya CHECK multi-kolom yang gampang lintas Prisma).
+  translation String?               @db.Text
   isActive    Boolean               @default(true) @map("is_active")
   sortOrder   Int                   @default(0) @map("sort_order")
   createdAt   DateTime              @default(now()) @map("created_at")
@@ -597,7 +599,9 @@ model DisplayTheme {
   // belum dipindah (Fase 5 nanti pensiunkan /admin/kas & field ini sekaligus).
   kasEnabled                      Boolean  @default(true) @map("kas_enabled")
   // 4 toggle baru (27 Nov 2026) buat konten yang sebelumnya otomatis tampil tanpa saklar.
-  tickerInfoEnabled               Boolean  @default(true) @map("ticker_info_enabled")
+  // 'all' | 'hadits' | 'doa' | 'niat' | 'pengumuman' | 'none' -- sebelumnya cuma on/off,
+  // sekarang bisa pilih satu kategori, semua, atau dimatikan total.
+  tickerInfoMode                  String   @default("all") @map("ticker_info_mode")
   haditsFullscreenEnabled         Boolean  @default(true) @map("hadits_fullscreen_enabled")
   silentNoticeEnabled             Boolean  @default(true) @map("silent_notice_enabled")
   phbiEnabled                     Boolean  @default(true) @map("phbi_enabled")

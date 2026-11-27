@@ -8,7 +8,7 @@ import { getClientIp } from '@/lib/manajemen/request-ip';
 const CATEGORIES = ['hadith', 'prayer', 'intention', 'announcement'] as const;
 
 function serialize(t: {
-  id: bigint; category: string; arabicText: string | null; latinText: string | null; translation: string; isActive: boolean; sortOrder: number;
+  id: bigint; category: string; arabicText: string | null; latinText: string | null; translation: string | null; isActive: boolean; sortOrder: number;
 }) {
   return {
     id: t.id.toString(),
@@ -42,10 +42,14 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const mosqueId = BigInt(body?.mosqueId || '0');
   const category = CATEGORIES.includes(body?.category) ? body.category : null;
-  const translation = typeof body?.translation === 'string' ? body.translation.trim() : '';
+  const arabicText = typeof body?.arabicText === 'string' ? body.arabicText.trim() || null : null;
+  const latinText = typeof body?.latinText === 'string' ? body.latinText.trim() || null : null;
+  const translation = typeof body?.translation === 'string' ? body.translation.trim() || null : null;
 
-  if (!mosqueId || !category || !translation) {
-    return NextResponse.json({ error: 'Kategori dan terjemahan wajib diisi' }, { status: 400 });
+  // Ketiganya opsional sendiri-sendiri, tapi minimal satu harus diisi -- kalau kosong semua
+  // tidak ada apa pun yang bisa ditampilkan di TV.
+  if (!mosqueId || !category || (!arabicText && !latinText && !translation)) {
+    return NextResponse.json({ error: 'Kategori wajib dipilih, dan isi minimal salah satu dari teks Arab/Latin/Terjemahan' }, { status: 400 });
   }
 
   const guard = await requireAction(user, mosqueId, 'manageTvDisplay');
@@ -55,8 +59,8 @@ export async function POST(req: NextRequest) {
     data: {
       mosqueId,
       category,
-      arabicText: typeof body?.arabicText === 'string' ? body.arabicText.trim() || null : null,
-      latinText: typeof body?.latinText === 'string' ? body.latinText.trim() || null : null,
+      arabicText,
+      latinText,
       translation,
       sortOrder: await prisma.contentTicker.count({ where: { mosqueId, category } }),
     },

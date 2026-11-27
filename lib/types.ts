@@ -48,7 +48,9 @@ export interface DisplaySettings {
   committeeDisplayStyle: 'table' | 'chart';
   kajianEnabled: boolean;
   kasEnabled: boolean;
-  tickerInfoEnabled: boolean;
+  // 'all' = semua kategori bergilir, 'none' = dimatikan total, atau salah satu kategori
+  // (ContentCategory) buat cuma tampilkan kategori itu saja (tidak bergilir).
+  tickerInfoMode: ContentCategory | 'all' | 'none';
   haditsFullscreenEnabled: boolean;
   silentNoticeEnabled: boolean;
   phbiEnabled: boolean;

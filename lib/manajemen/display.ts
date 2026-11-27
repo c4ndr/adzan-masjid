@@ -429,7 +429,7 @@ export async function buildDisplayFeed(mosqueId: bigint) {
           committeeDisplayStyle: theme.committeeDisplayStyle,
           kajianEnabled: theme.kajianEnabled,
           kasEnabled: theme.kasEnabled,
-          tickerInfoEnabled: theme.tickerInfoEnabled,
+          tickerInfoMode: theme.tickerInfoMode,
           haditsFullscreenEnabled: theme.haditsFullscreenEnabled,
           silentNoticeEnabled: theme.silentNoticeEnabled,
           phbiEnabled: theme.phbiEnabled,

@@ -26,7 +26,7 @@ interface SlideItem {
   label: string | null; scheduleEnabled: boolean; startTime: string | null; endTime: string | null;
 }
 type TickerCategory = 'hadith' | 'prayer' | 'intention' | 'announcement';
-interface TickerItem { id: string; category: TickerCategory; arabicText: string | null; latinText: string | null; translation: string; isActive: boolean }
+interface TickerItem { id: string; category: TickerCategory; arabicText: string | null; latinText: string | null; translation: string | null; isActive: boolean }
 interface ProgramOption { id: string; name: string }
 
 const PRAYER_SOUND_ORDER = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'] as const;
@@ -52,7 +52,7 @@ interface ThemeState {
   committeeDisplayStyle: 'table' | 'chart';
   kajianEnabled: boolean;
   kasEnabled: boolean;
-  tickerInfoEnabled: boolean;
+  tickerInfoMode: 'all' | 'hadits' | 'doa' | 'niat' | 'pengumuman' | 'none';
   haditsFullscreenEnabled: boolean;
   silentNoticeEnabled: boolean;
   phbiEnabled: boolean;
@@ -80,7 +80,7 @@ const DEFAULT_THEME: ThemeState = {
   committeeDisplayStyle: 'table',
   kajianEnabled: true,
   kasEnabled: true,
-  tickerInfoEnabled: true,
+  tickerInfoMode: 'all',
   haditsFullscreenEnabled: true,
   silentNoticeEnabled: true,
   phbiEnabled: true,
@@ -361,7 +361,9 @@ export default function TampilanTvPage() {
   }
 
   async function addTicker() {
-    if (!mosqueId || !tickerTranslation.trim()) return toast.error('Isi terjemahan/teks konten');
+    if (!mosqueId || (!tickerArabic.trim() && !tickerLatin.trim() && !tickerTranslation.trim())) {
+      return toast.error('Isi minimal salah satu: teks Arab, Latin, atau Terjemahan');
+    }
     const res = await fetch('/api/manajemen/content-tickers', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -654,9 +656,10 @@ export default function TampilanTvPage() {
                 <Textarea value={tickerLatin} onChange={(e) => setTickerLatin(e.target.value)} rows={2} />
               </div>
               <div className="space-y-2">
-                <Label>Terjemahan / isi teks</Label>
+                <Label>Terjemahan / isi teks (opsional)</Label>
                 <Textarea value={tickerTranslation} onChange={(e) => setTickerTranslation(e.target.value)} rows={2} />
               </div>
+              <p className="text-xs" style={{ color: '#5B635C' }}>Isi minimal salah satu dari ketiganya.</p>
               <Button className="w-full" style={{ background: '#14532D' }} onClick={addTicker}>+ Tambah konten</Button>
             </CardContent>
           </Card>
@@ -667,7 +670,7 @@ export default function TampilanTvPage() {
               <CardContent className="space-y-2">
                 {tickers.filter((t) => t.category === cat).map((t) => (
                   <div key={t.id} className="flex items-center justify-between gap-2 rounded-md border p-2 text-sm" style={{ borderColor: '#E4E2D9' }}>
-                    <p style={{ color: '#1A1D1A' }}>{t.translation}</p>
+                    <p style={{ color: '#1A1D1A' }}>{t.translation || t.latinText || t.arabicText}</p>
                     <div className="flex items-center gap-2">
                       <Switch checked={t.isActive} onCheckedChange={(v) => toggleTicker(t.id, v)} />
                       <Button variant="outline" size="sm" onClick={() => deleteTicker(t.id)}>Hapus</Button>
@@ -842,12 +845,25 @@ export default function TampilanTvPage() {
           <Card style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
             <CardHeader><CardTitle className="text-base">Konten Lain di TV</CardTitle></CardHeader>
             <CardContent className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label>Ticker Info bawah</Label>
-                  <p className="text-xs" style={{ color: '#5B635C' }}>Teks berjalan gabungan Hadits/Doa/Niat/Pengumuman.</p>
-                </div>
-                <Switch checked={theme.tickerInfoEnabled} onCheckedChange={(v) => setTheme({ ...theme, tickerInfoEnabled: v })} />
+              <div className="space-y-2">
+                <Label>Ticker Info bawah</Label>
+                <p className="text-xs" style={{ color: '#5B635C' }}>
+                  Pilih kategori mana yang tampil bergilir — atau cuma satu kategori saja, atau matikan total.
+                </p>
+                <Select
+                  value={theme.tickerInfoMode}
+                  onValueChange={(v) => setTheme({ ...theme, tickerInfoMode: v as ThemeState['tickerInfoMode'] })}
+                >
+                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Semua (Hadits+Doa+Niat+Pengumuman bergilir)</SelectItem>
+                    <SelectItem value="hadits">Hanya Hadits</SelectItem>
+                    <SelectItem value="doa">Hanya Doa</SelectItem>
+                    <SelectItem value="niat">Hanya Niat</SelectItem>
+                    <SelectItem value="pengumuman">Hanya Pengumuman</SelectItem>
+                    <SelectItem value="none">Tidak ada (dimatikan)</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
               <div className="flex items-center justify-between">
                 <div>
