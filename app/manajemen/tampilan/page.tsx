@@ -465,8 +465,8 @@ export default function TampilanTvPage() {
                       />
                       <span className="text-xs" style={{ color: '#5B635C' }}>atau</span>
                       <FilePicker
-                        accept="image/*"
-                        fileType="image"
+                        accept="image/*,video/mp4,video/webm"
+                        fileType="media"
                         label="Pilih dari file yang ada"
                         onSelect={(url) => {
                           setSlideMediaUrl(url);

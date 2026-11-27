@@ -14,7 +14,7 @@ interface FileItem {
 
 interface FilePickerProps {
   accept: string;
-  fileType: 'image' | 'audio' | 'video';
+  fileType: 'image' | 'audio' | 'video' | 'media';
   label?: string;
   onSelect: (url: string) => void;
 }
@@ -25,12 +25,18 @@ export function FilePicker({ accept, fileType, label = 'Pilih file', onSelect }:
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const showThumbnails = fileType === 'image' || fileType === 'video' || fileType === 'media';
 
   function loadFiles() {
     setLoading(true);
-    fetch(`/api/files?type=${fileType}`)
+    // 'media' = gambar + video digabung dalam satu picker (buat slide TV yang terima dua jenis file).
+    const url = fileType === 'media' ? '/api/files' : `/api/files?type=${fileType}`;
+    fetch(url)
       .then((res) => res.json())
-      .then((data) => setFiles(data.files ?? []))
+      .then((data) => {
+        const list: FileItem[] = data.files ?? [];
+        setFiles(fileType === 'media' ? list.filter((f) => f.type === 'image' || f.type === 'video') : list);
+      })
       .catch(() => toast.error('Gagal memuat daftar file'))
       .finally(() => setLoading(false));
   }
@@ -102,7 +108,7 @@ export function FilePicker({ accept, fileType, label = 'Pilih file', onSelect }:
           <p className="text-sm text-muted-foreground">Memuat...</p>
         ) : files.length === 0 ? (
           <p className="text-sm text-muted-foreground">Belum ada file di folder.</p>
-        ) : fileType === 'image' || fileType === 'video' ? (
+        ) : showThumbnails ? (
           <div className="grid max-h-80 grid-cols-4 gap-2 overflow-y-auto">
             {files.map((f) => (
               <div key={f.name} className="group relative overflow-hidden rounded-md border">
@@ -111,7 +117,7 @@ export function FilePicker({ accept, fileType, label = 'Pilih file', onSelect }:
                   onClick={() => selectExisting(f.url)}
                   className="block w-full hover:ring-2 hover:ring-primary"
                 >
-                  {fileType === 'video' ? (
+                  {f.type === 'video' ? (
                     <video src={f.url} muted preload="metadata" className="h-20 w-full object-cover" />
                   ) : (
                     // eslint-disable-next-line @next/next/no-img-element
