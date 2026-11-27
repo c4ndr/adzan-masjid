@@ -10,6 +10,16 @@ Aplikasi ini **web app** (Next.js) + **database MySQL** — bukan file APK yang 
 Begitu server-nya jalan, layar TV tinggal buka browser (atau pakai APK WebView terpisah)
 mengarah ke `http://<ip-server>:3004/display`.
 
+**Masjid tanpa internet:** jadwal sholat & kalender Hijriah normalnya diambil online dari
+Aladhan (sumber yang dipakai Kemenag), tapi kalau internet mati/tidak ada sama sekali, layar TV
+otomatis beralih ke perhitungan lokal (astronomis, di perangkat sendiri) — akurasinya sudah
+divalidasi sangat dekat (beda hitungan menit) dengan jadwal resmi. Supaya hitungan lokal ini
+benar, pastikan **zona waktu sistem STB diset sesuai lokasi masjid** sebelum dipakai:
+
+```bash
+sudo timedatectl set-timezone Asia/Jakarta   # ganti sesuai lokasi: Asia/Makassar, Asia/Jayapura, dst.
+```
+
 ## 1. Yang dibutuhkan
 
 - STB/Linux board dengan Armbian (atau Debian/Ubuntu versi berapa pun yang masih didukung), RAM
