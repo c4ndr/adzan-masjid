@@ -13,6 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { FilePicker } from '@/components/file-picker';
+import { QrScanButton } from '@/components/manajemen/qr-scan-button';
 import { LAYOUT_LABELS } from '@/lib/themes';
 import { THEME_TOKENS, THEME_CATEGORY_LABELS, type ThemeCategory } from '@/lib/theme-tokens';
 import { toast } from 'sonner';
@@ -217,6 +218,19 @@ export default function TampilanTvPage() {
     load();
   }
 
+  // QR dari TV isinya URL (".../tampilan?pairCode=XXXXXX") — kalau bukan URL (jarang, atau versi
+  // lama), anggap saja isinya langsung kodenya.
+  function handleQrScan(text: string) {
+    let code = text;
+    try {
+      code = new URL(text).searchParams.get('pairCode') ?? text;
+    } catch {
+      // bukan URL, pakai apa adanya
+    }
+    setPairCode(code.toUpperCase().slice(0, 6));
+    toast.success('Kode terbaca dari QR');
+  }
+
   async function saveSettings() {
     if (!mosqueId) return;
     const res = await fetch('/api/manajemen/display-settings', {
@@ -396,8 +410,9 @@ export default function TampilanTvPage() {
             <CardHeader><CardTitle className="text-base">Hubungkan TV baru</CardTitle></CardHeader>
             <CardContent className="space-y-3">
               <p className="text-xs" style={{ color: '#5B635C' }}>
-                Nyalakan TV, buka halaman tampilan — TV akan menunjukkan kode 6 karakter + QR. Scan QR itu
-                dengan kamera HP ini (kode terisi otomatis), atau ketik manual di bawah.
+                Nyalakan TV, buka halaman tampilan — TV akan menunjukkan kode 6 karakter + QR. Scan
+                pakai kamera perangkat ini (tombol di bawah), scan pakai aplikasi kamera HP lain
+                (kode terisi otomatis kalau sudah login), atau ketik manual.
               </p>
               <div className="flex flex-wrap gap-2">
                 <Input
@@ -407,6 +422,7 @@ export default function TampilanTvPage() {
                   value={pairCode}
                   onChange={(e) => setPairCode(e.target.value.toUpperCase())}
                 />
+                <QrScanButton onScan={handleQrScan} />
                 <Input className="flex-1" placeholder="Nama perangkat (opsional), mis. TV Ruang Utama" value={deviceName} onChange={(e) => setDeviceName(e.target.value)} />
                 <Button onClick={addDevice} disabled={addingDevice} style={{ background: '#14532D' }}>
                   {addingDevice ? 'Menghubungkan...' : '+ Hubungkan TV'}
