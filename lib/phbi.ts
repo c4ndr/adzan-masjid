@@ -36,14 +36,24 @@ export async function fetchNearestPhbi(todayHijri: HijriDate, now: Date): Promis
       const dateStr = `${String(phbi.hijriDay).padStart(2, '0')}-${String(phbi.hijriMonth).padStart(2, '0')}-${targetYear}`;
 
       try {
-        const res = await fetch(`https://api.aladhan.com/v1/hToG/${dateStr}`);
-        if (!res.ok) return null;
-        const json = await res.json();
-        const g = json.data.gregorian;
-        const date = new Date(parseInt(g.year, 10), Number(g.month.number) - 1, parseInt(g.day, 10));
-        return { name: phbi.name, date };
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 6000);
+        try {
+          const res = await fetch(`https://api.aladhan.com/v1/hToG/${dateStr}`, { signal: controller.signal });
+          if (!res.ok) throw new Error(`Aladhan API error: ${res.status}`);
+          const json = await res.json();
+          const g = json.data.gregorian;
+          const date = new Date(parseInt(g.year, 10), Number(g.month.number) - 1, parseInt(g.day, 10));
+          return { name: phbi.name, date };
+        } finally {
+          clearTimeout(timer);
+        }
       } catch {
-        return null;
+        // Tidak ada internet — konversi Hijriah->Masehi dihitung sendiri (lib/hijri-calendar.ts),
+        // estimasi bisa selisih ±1 hari dari pengumuman resmi, lihat catatan di file itu.
+        const { hijriToGregorian } = await import('./hijri-calendar');
+        const date = hijriToGregorian({ day: phbi.hijriDay, month: phbi.hijriMonth, year: targetYear });
+        return { name: phbi.name, date };
       }
     })
   );

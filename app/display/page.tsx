@@ -1266,6 +1266,7 @@ export default function DisplayPage() {
   const [kajian, setKajian] = useState<JadwalKajian[]>([]);
   const [timings, setTimings] = useState<PrayerTimes | null>(null);
   const [hijri, setHijri] = useState<HijriDate | null>(null);
+  const [isOfflineEstimate, setIsOfflineEstimate] = useState(false);
   const [phbi, setPhbi] = useState<NearestPhbi | null>(null);
   const [bgIndex, setBgIndex] = useState(0);
   const [overlayHadits, setOverlayHadits] = useState<Hadits | null>(null);
@@ -1623,9 +1624,10 @@ export default function DisplayPage() {
   useEffect(() => {
     if (!mosque || !mosque.latitude || !mosque.longitude) return;
     fetchPrayerTimes(mosque.latitude, mosque.longitude, mosque.calcMethod ?? DEFAULT_CALC_METHOD)
-      .then(({ timings, hijri }) => {
+      .then(({ timings, hijri, offline }) => {
         setTimings(timings);
         setHijri(hijri);
+        setIsOfflineEstimate(!!offline);
       })
       .catch(() => {});
   }, [mosque, dateKey]);
@@ -1966,6 +1968,12 @@ export default function DisplayPage() {
       {!isPaper && !isThemed && <div className="absolute inset-0 bg-black/40" />}
       <audio ref={audioRef} className="hidden" />
       <audio ref={iqomahBeepRef} className="hidden" />
+
+      {isOfflineEstimate && (
+        <div className="absolute right-1 top-1 z-50 rounded bg-black/50 px-1.5 py-0.5 text-[10px] text-white/60">
+          Mode offline (estimasi)
+        </div>
+      )}
 
       <TopBar layoutStyle={settings.layoutStyle} now={now} mosque={mosque} settings={settings} hijri={hijri} />
 
