@@ -290,7 +290,7 @@ export async function buildDisplayFeed(mosqueId: bigint) {
     }),
     prisma.mosqueCommittee.findMany({
       where: { mosqueId },
-      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+      orderBy: [{ level: 'asc' }, { sortOrder: 'asc' }, { id: 'asc' }],
     }),
     prisma.weeklyClass.findMany({
       where: { mosqueId, isActive: true },
@@ -403,6 +403,7 @@ export async function buildDisplayFeed(mosqueId: bigint) {
           silentNoticeMessage: theme.silentNoticeMessage,
           kepengurusanEnabled: theme.kepengurusanEnabled,
           kepengurusanDisplayMode: theme.kepengurusanDisplayMode,
+          committeeDisplayStyle: theme.committeeDisplayStyle,
           kajianEnabled: theme.kajianEnabled,
           kajianDisplayMode: theme.kajianDisplayMode,
           kasEnabled: theme.kasEnabled,
@@ -420,7 +421,7 @@ export async function buildDisplayFeed(mosqueId: bigint) {
     },
     // Fase 3 unifikasi: konten publik pindahan Firestore.
     announcements: announcements.map((a) => a.text),
-    committee: committee.map((c) => ({ name: c.name, role: c.role })),
+    committee: committee.map((c) => ({ name: c.name, role: c.role, level: c.level })),
     weekly_classes: weeklyClasses.map((k) => ({
       name: k.name,
       teacher: k.teacher,

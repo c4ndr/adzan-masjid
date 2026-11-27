@@ -5,8 +5,8 @@ import { requireAction } from '@/lib/manajemen/guard';
 import { writeAuditLog } from '@/lib/manajemen/audit';
 import { getClientIp } from '@/lib/manajemen/request-ip';
 
-function serialize(c: { id: bigint; name: string; role: string; sortOrder: number }) {
-  return { id: c.id.toString(), name: c.name, role: c.role, sortOrder: c.sortOrder };
+function serialize(c: { id: bigint; name: string; role: string; level: number; sortOrder: number }) {
+  return { id: c.id.toString(), name: c.name, role: c.role, level: c.level, sortOrder: c.sortOrder };
 }
 
 export async function GET(req: NextRequest) {
@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
 
   const members = await prisma.mosqueCommittee.findMany({
     where: { mosqueId },
-    orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+    orderBy: [{ level: 'asc' }, { sortOrder: 'asc' }, { id: 'asc' }],
   });
   return NextResponse.json({ committee: members.map(serialize) });
 }
@@ -44,8 +44,9 @@ export async function POST(req: NextRequest) {
   const sortOrder = Number.isFinite(Number(body?.sortOrder))
     ? Math.round(Number(body.sortOrder))
     : await prisma.mosqueCommittee.count({ where: { mosqueId } });
+  const level = Number.isFinite(Number(body?.level)) ? Math.max(0, Math.round(Number(body.level))) : 0;
 
-  const member = await prisma.mosqueCommittee.create({ data: { mosqueId, name, role, sortOrder } });
+  const member = await prisma.mosqueCommittee.create({ data: { mosqueId, name, role, level, sortOrder } });
 
   await writeAuditLog({
     mosqueId,

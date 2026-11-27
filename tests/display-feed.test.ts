@@ -106,8 +106,8 @@ describe('Fase 3: konten publik (pengumuman/pengurus/kajian) di feed TV', () => 
 
     const feed = await buildDisplayFeed(mosque.id);
     expect(feed?.committee).toEqual([
-      { name: 'Ketua A', role: 'Ketua DKM' },
-      { name: 'Bendahara B', role: 'Bendahara' },
+      { name: 'Ketua A', role: 'Ketua DKM', level: 0 },
+      { name: 'Bendahara B', role: 'Bendahara', level: 0 },
     ]);
   });
 

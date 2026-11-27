@@ -51,6 +51,7 @@ interface ThemeState {
   silentNoticeMessage: string;
   kepengurusanEnabled: boolean;
   kepengurusanDisplayMode: 'slideshow' | 'fixed';
+  committeeDisplayStyle: 'table' | 'chart';
   kajianEnabled: boolean;
   kajianDisplayMode: 'slideshow' | 'fixed';
   kasEnabled: boolean;
@@ -77,6 +78,7 @@ const DEFAULT_THEME: ThemeState = {
   silentNoticeMessage: 'Sholat akan segera dimulai. Mohon nonaktifkan atau silent HP Anda.',
   kepengurusanEnabled: true,
   kepengurusanDisplayMode: 'slideshow',
+  committeeDisplayStyle: 'table',
   kajianEnabled: true,
   kajianDisplayMode: 'slideshow',
   kasEnabled: true,
@@ -786,6 +788,22 @@ export default function TampilanTvPage() {
                       <SelectItem value="fixed">Patenkan di pojok layar</SelectItem>
                     </SelectContent>
                   </Select>
+                )}
+                {theme.kepengurusanEnabled && theme.kepengurusanDisplayMode === 'slideshow' && (
+                  <>
+                    <Select value={theme.committeeDisplayStyle} onValueChange={(v) => setTheme({ ...theme, committeeDisplayStyle: v as 'table' | 'chart' })}>
+                      <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="table">Tampilan tabel (daftar nama)</SelectItem>
+                        <SelectItem value="chart">Tampilan bagan struktur organisasi</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    {theme.committeeDisplayStyle === 'chart' && (
+                      <p className="text-xs" style={{ color: '#5B635C' }}>
+                        Atur jenjang tiap orang (Ketua, Wakil, Seksi, dst.) di menu Konten TV → tab Kepengurusan, kolom &quot;Tingkat&quot;.
+                      </p>
+                    )}
+                  </>
                 )}
               </div>
               <div className="space-y-2">

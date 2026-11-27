@@ -21,6 +21,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (typeof body?.name === 'string' && body.name.trim()) data.name = body.name.trim();
   if (typeof body?.role === 'string' && body.role.trim()) data.role = body.role.trim();
   if (Number.isFinite(Number(body?.sortOrder))) data.sortOrder = Math.round(Number(body.sortOrder));
+  if (Number.isFinite(Number(body?.level))) data.level = Math.max(0, Math.round(Number(body.level)));
 
   if (Object.keys(data).length === 0) return NextResponse.json({ error: 'Tidak ada perubahan' }, { status: 400 });
 

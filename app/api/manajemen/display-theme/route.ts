@@ -16,6 +16,7 @@ const STRING_FIELDS = [
   'silentNoticeTitle',
   'silentNoticeMessage',
   'kepengurusanDisplayMode',
+  'committeeDisplayStyle',
   'kajianDisplayMode',
 ] as const;
 const NULLABLE_STRING_FIELDS = ['adzanDefaultSoundUrl', 'iqomahBeepUrl'] as const;

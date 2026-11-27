@@ -13,7 +13,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { toast } from 'sonner';
 
 interface AnnouncementItem { id: string; text: string; isActive: boolean; sortOrder: number }
-interface CommitteeItem { id: string; name: string; role: string; sortOrder: number }
+interface CommitteeItem { id: string; name: string; role: string; level: number; sortOrder: number }
 interface WeeklyClassItem {
   id: string; name: string; teacher: string | null; dayOfWeek: number; time: string; place: string | null; isActive: boolean;
 }
@@ -32,6 +32,7 @@ export default function KontenTvPage() {
   const [annText, setAnnText] = useState('');
   const [comName, setComName] = useState('');
   const [comRole, setComRole] = useState('');
+  const [comLevel, setComLevel] = useState('0');
   const [comOrder, setComOrder] = useState('');
   const [clsName, setClsName] = useState('');
   const [clsTeacher, setClsTeacher] = useState('');
@@ -85,9 +86,10 @@ export default function KontenTvPage() {
         mosqueId,
         name: comName.trim(),
         role: comRole.trim(),
+        level: Number(comLevel) || 0,
         ...(comOrder ? { sortOrder: Number(comOrder) } : {}),
       });
-      setComName(''); setComRole(''); setComOrder('');
+      setComName(''); setComRole(''); setComLevel('0'); setComOrder('');
       toast.success('Pengurus ditambahkan');
       load();
     } catch (err) {
@@ -186,7 +188,7 @@ export default function KontenTvPage() {
               <p className="text-xs" style={{ color: '#5B635C' }}>
                 Ini daftar nama yang DITAMPILKAN di TV — beda dari menu &quot;Pengurus &amp; Akses&quot; yang mengatur siapa boleh login.
               </p>
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label>Nama</Label>
                   <Input value={comName} onChange={(e) => setComName(e.target.value)} />
@@ -195,9 +197,17 @@ export default function KontenTvPage() {
                   <Label>Jabatan</Label>
                   <Input placeholder="mis. Ketua DKM" value={comRole} onChange={(e) => setComRole(e.target.value)} />
                 </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label>Urutan (opsional)</Label>
+                  <Label>Tingkat (buat bagan struktur)</Label>
+                  <Input inputMode="numeric" placeholder="0 = paling atas" value={comLevel} onChange={(e) => setComLevel(e.target.value.replace(/[^0-9]/g, ''))} />
+                  <p className="text-xs" style={{ color: '#5B635C' }}>0 = Ketua (paling atas), 1 = Wakil/Sekretaris/Bendahara, 2 = Seksi, dst.</p>
+                </div>
+                <div className="space-y-2">
+                  <Label>Urutan sejajar (opsional)</Label>
                   <Input inputMode="numeric" placeholder="otomatis" value={comOrder} onChange={(e) => setComOrder(e.target.value.replace(/[^0-9]/g, ''))} />
+                  <p className="text-xs" style={{ color: '#5B635C' }}>Posisi kiri-kanan di antara orang dengan tingkat yang sama.</p>
                 </div>
               </div>
               <Button style={{ background: '#14532D' }} disabled={busy} onClick={addCommittee}>Tambah</Button>
@@ -211,6 +221,18 @@ export default function KontenTvPage() {
                 <div className="flex-1">
                   <p className="text-sm font-medium" style={{ color: '#1A1D1A' }}>{c.name}</p>
                   <p className="text-xs" style={{ color: '#5B635C' }}>{c.role} &middot; urutan {c.sortOrder}</p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Label className="text-xs" style={{ color: '#5B635C' }}>Tingkat</Label>
+                  <Input
+                    className="w-16"
+                    inputMode="numeric"
+                    defaultValue={String(c.level)}
+                    onBlur={(e) => {
+                      const v = Math.max(0, Math.round(Number(e.target.value.replace(/[^0-9]/g, '')) || 0));
+                      if (v !== c.level) patch(`/api/manajemen/committee/${c.id}`, { level: v });
+                    }}
+                  />
                 </div>
                 <Button variant="outline" size="sm" onClick={() => remove(`/api/manajemen/committee/${c.id}`)}>Hapus</Button>
               </CardContent>

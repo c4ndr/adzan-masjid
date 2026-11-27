@@ -590,6 +590,9 @@ model DisplayTheme {
   silentNoticeMessage             String   @default("Sholat akan segera dimulai. Mohon nonaktifkan atau silent HP Anda.") @db.VarChar(500) @map("silent_notice_message")
   kepengurusanEnabled              Boolean  @default(true) @map("kepengurusan_enabled")
   kepengurusanDisplayMode          String   @default("slideshow") @map("kepengurusan_display_mode")
+  // 'table' (daftar nama+jabatan, tampilan lama) atau 'chart' (bagan struktur berjenjang pakai
+  // MosqueCommittee.level) — cuma berlaku saat kepengurusanDisplayMode 'slideshow' (full-screen).
+  committeeDisplayStyle            String   @default("table") @map("committee_display_style")
   kajianEnabled                   Boolean  @default(true) @map("kajian_enabled")
   kajianDisplayMode                String   @default("slideshow") @map("kajian_display_mode")
   // Ditinggalkan khusus utk banner kas di layout classic/paper (app/display/page.tsx) yang
@@ -631,6 +634,9 @@ model MosqueCommittee {
   mosqueId  BigInt   @map("mosque_id")
   name      String
   role      String
+  // Tingkat hierarki buat bagan struktur organisasi (0 = paling atas/Ketua, makin besar makin
+  // ke bawah) — dipakai render pohon di OrgChart (app/display/page.tsx), bukan sekadar urutan.
+  level     Int      @default(0)
   sortOrder Int      @default(0) @map("sort_order")
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")

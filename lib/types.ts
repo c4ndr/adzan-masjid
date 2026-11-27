@@ -49,6 +49,9 @@ export interface DisplaySettings {
   silentNoticeMessage: string;
   kepengurusanEnabled: boolean;
   kepengurusanDisplayMode: 'slideshow' | 'fixed';
+  // Cuma berlaku saat kepengurusanDisplayMode 'slideshow' — mode 'fixed' (pojok layar, ruang
+  // sempit) selalu pakai tabel datar berapa pun nilai ini.
+  committeeDisplayStyle: 'table' | 'chart';
   kajianEnabled: boolean;
   kajianDisplayMode: 'slideshow' | 'fixed';
   kasEnabled: boolean;
@@ -125,6 +128,7 @@ export interface PengurusMasjid {
   id: string;
   name: string;
   role: string;
+  level: number;
   order: number;
   createdBy: string;
   createdAt: number;
