@@ -120,7 +120,9 @@ interface TvFeed {
   // (satu gambar per masjid, dipakai slide QRIS rotasi — lihat lib/manajemen/display.ts).
   theme: DisplaySettings | null;
   duties: {
-    friday_khatib: string | null;
+    // Jumat terdekat yang sudah dijadwalkan khatib-nya — muroqi/muadzin (kalau diisi) dijamin
+    // untuk TANGGAL JUMAT YANG SAMA, bukan "terdekat" masing-masing sendiri.
+    next_friday: { date: string; khatib: string; muroqi: string; muadzin: string } | null;
     imam: string | null;
     muadzin: string | null;
     next_study: { title: string; person: string; when: string } | null;
@@ -1700,11 +1702,22 @@ export default function DisplayPage() {
   const themedInfoRows = useMemo(() => {
     const nextStudy = tvFeed?.duties.next_study ?? null;
     const rows: { label: string; value: string; note?: string }[] = [];
-    if (settings.fridayBannerEnabled) {
-      rows.push({
-        label: 'Khatib Jumat',
-        value: tvFeed?.duties.friday_khatib || 'Belum dijadwalkan',
-      });
+    // Tiap Jumat bisa punya "paket" petugas beda (khatib+muroqi+muadzin) — cuma ditampilkan
+    // mulai Kamis jam 14:00 s.d. Jumat jam 14:00 (jendela 24 jam sebelum Jumat itu sendiri);
+    // di luar jendela itu kartu dipakai buat info lain saja (Kajian Berikutnya/PHBI).
+    const nextFriday = tvFeed?.duties.next_friday ?? null;
+    if (settings.fridayBannerEnabled && nextFriday && now) {
+      const friday = new Date(nextFriday.date);
+      const windowEnd = new Date(friday);
+      windowEnd.setHours(14, 0, 0, 0);
+      const windowStart = new Date(friday);
+      windowStart.setDate(windowStart.getDate() - 1);
+      windowStart.setHours(14, 0, 0, 0);
+      if (now >= windowStart && now < windowEnd) {
+        rows.push({ label: 'Khatib Jumat', value: nextFriday.khatib || 'Belum dijadwalkan' });
+        if (nextFriday.muroqi) rows.push({ label: 'Muroqi', value: nextFriday.muroqi });
+        if (nextFriday.muadzin) rows.push({ label: 'Muadzin', value: nextFriday.muadzin });
+      }
     }
     rows.push({
       label: 'Kajian Berikutnya',
@@ -1719,7 +1732,7 @@ export default function DisplayPage() {
       });
     }
     return rows;
-  }, [tvFeed, phbi, settings.fridayBannerEnabled, settings.phbiEnabled]);
+  }, [tvFeed, phbi, now, settings.fridayBannerEnabled, settings.phbiEnabled]);
 
   // Tahap 7 PRD bagian 6.10/7: ticker INFO tema "Tema Lengkap" sekarang ikut `ticker_mode`
   // dari pengaturan Tampilan TV (ganti dari pengumuman+kas Firestore) — hadits sudah punya

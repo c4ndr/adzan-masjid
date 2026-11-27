@@ -142,6 +142,55 @@ describe('Fase 3: konten publik (pengumuman/pengurus/kajian) di feed TV', () => 
     const feed = await buildDisplayFeed(mosque.id);
     expect(feed?.duties.today_friday).toBeNull();
   });
+
+  it('duties.next_friday: muroqi/muadzin cuma dipasangkan kalau tanggalnya SAMA dengan khatib terdekat, bukan "terdekat" sendiri-sendiri', async () => {
+    const mosque = await makeMosque();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 10, 24, 8, 0)); // Selasa, sebelum kedua Jumat di bawah
+
+    const nearFriday = new Date(Date.UTC(2026, 10, 27)); // Jumat terdekat
+    const farFriday = new Date(Date.UTC(2026, 11, 4)); // Jumat pekan depannya
+    await prisma.dutySchedule.createMany({
+      data: [
+        { mosqueId: mosque.id, type: 'friday_khatib', date: nearFriday, personName: 'Khatib Jumat Ini' },
+        // Muroqi & Muadzin sengaja ditaruh di TANGGAL JUMAT BERIKUTNYA (beda dari khatib
+        // terdekat) -- tidak boleh ikut nyantol ke paket Jumat ini.
+        { mosqueId: mosque.id, type: 'muroqi', date: farFriday, personName: 'Muroqi Jumat Depan' },
+        { mosqueId: mosque.id, type: 'muadzin', date: farFriday, personName: 'Muadzin Jumat Depan' },
+      ],
+    });
+
+    const feed = await buildDisplayFeed(mosque.id);
+    expect(feed?.duties.next_friday).toEqual({
+      date: '2026-11-27',
+      khatib: 'Khatib Jumat Ini',
+      muroqi: '',
+      muadzin: '',
+    });
+  });
+
+  it('duties.next_friday: muroqi/muadzin tanggal sama ikut terpasang', async () => {
+    const mosque = await makeMosque();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 10, 24, 8, 0));
+
+    const nearFriday = new Date(Date.UTC(2026, 10, 27));
+    await prisma.dutySchedule.createMany({
+      data: [
+        { mosqueId: mosque.id, type: 'friday_khatib', date: nearFriday, personName: 'Khatib A' },
+        { mosqueId: mosque.id, type: 'muroqi', date: nearFriday, personName: 'Muroqi A' },
+        { mosqueId: mosque.id, type: 'muadzin', date: nearFriday, personName: 'Muadzin A' },
+      ],
+    });
+
+    const feed = await buildDisplayFeed(mosque.id);
+    expect(feed?.duties.next_friday).toEqual({
+      date: '2026-11-27',
+      khatib: 'Khatib A',
+      muroqi: 'Muroqi A',
+      muadzin: 'Muadzin A',
+    });
+  });
 });
 
 // Fase 4 unifikasi — slide media (pindahan Firestore collection "slides"): label dan jadwal

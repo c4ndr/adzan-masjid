@@ -197,7 +197,7 @@ function startOfTodayUtc(): Date {
   return utcDateOnly(now.getFullYear(), now.getMonth(), now.getDate());
 }
 
-async function nextDutyPerson(mosqueId: bigint, type: 'friday_khatib' | 'imam' | 'muadzin'): Promise<string | null> {
+async function nextDutyPerson(mosqueId: bigint, type: 'imam' | 'muadzin'): Promise<string | null> {
   const row = await prisma.dutySchedule.findFirst({
     where: { mosqueId, type, date: { gte: startOfTodayUtc() } },
     orderBy: { date: 'asc' },
@@ -217,6 +217,32 @@ async function todayFridayDuty(mosqueId: bigint) {
     khotib: rows.find((r) => r.type === 'friday_khatib')?.personName ?? '',
     muroqi: rows.find((r) => r.type === 'muroqi')?.personName ?? '',
     muadzin: rows.find((r) => r.type === 'muadzin')?.personName ?? '',
+  };
+}
+
+// Kartu "Petugas Jumat" tema "Tema Lengkap" (berbeda dari todayFridayDuty di atas yang cuma
+// HARI INI) — tiap Jumat bisa punya "paket" petugas beda (khatib+muroqi+muadzin SATU TANGGAL
+// yang sama), jadi muroqi/muadzin dicari untuk tanggal khatib yang sama, bukan "terdekat"
+// sendiri-sendiri (yang bisa salah pasang kalau tanggalnya beda). Jendela tampil (Kamis 14:00
+// s.d. Jumat 14:00) dihitung di client (app/display/page.tsx) dari field `date` di sini.
+async function nextFridayPackage(
+  mosqueId: bigint
+): Promise<{ date: string; khatib: string; muroqi: string; muadzin: string } | null> {
+  const khatibRow = await prisma.dutySchedule.findFirst({
+    where: { mosqueId, type: 'friday_khatib', date: { gte: startOfTodayUtc() } },
+    orderBy: { date: 'asc' },
+  });
+  if (!khatibRow) return null;
+
+  const others = await prisma.dutySchedule.findMany({
+    where: { mosqueId, date: khatibRow.date, type: { in: ['muroqi', 'muadzin'] } },
+  });
+
+  return {
+    date: khatibRow.date.toISOString().slice(0, 10),
+    khatib: khatibRow.personName,
+    muroqi: others.find((r) => r.type === 'muroqi')?.personName ?? '',
+    muadzin: others.find((r) => r.type === 'muadzin')?.personName ?? '',
   };
 }
 
@@ -413,7 +439,7 @@ export async function buildDisplayFeed(mosqueId: bigint) {
         }
       : null,
     duties: {
-      friday_khatib: await nextDutyPerson(mosqueId, 'friday_khatib'),
+      next_friday: await nextFridayPackage(mosqueId),
       imam: await nextDutyPerson(mosqueId, 'imam'),
       muadzin: await nextDutyPerson(mosqueId, 'muadzin'),
       next_study: await nextStudy(mosqueId),
