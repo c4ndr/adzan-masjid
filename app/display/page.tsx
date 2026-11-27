@@ -1,7 +1,7 @@
 'use client';
 
 import { Fredoka } from 'next/font/google';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Landmark } from 'lucide-react';
 import type {
   MosqueConfig,
@@ -171,6 +171,7 @@ const KAJIAN_DISPLAY_SEC = 15;
 const VIDEO_MAX_DISPLAY_SEC = 180;
 const HADITS_CATEGORY_DISPLAY_SEC = 20;
 const SPLASH_MAX_WAIT_MS = 8000;
+const OFFLINE_RETRY_INTERVAL_MS = 15 * 60 * 1000;
 
 const DEFAULT_SETTINGS: DisplaySettings = {
   backgroundType: 'color',
@@ -1620,8 +1621,7 @@ export default function DisplayPage() {
     };
   }, [settings.fontScale]);
 
-  const dateKey = now?.toDateString() ?? '';
-  useEffect(() => {
+  const refreshPrayerTimes = useCallback(() => {
     if (!mosque || !mosque.latitude || !mosque.longitude) return;
     fetchPrayerTimes(mosque.latitude, mosque.longitude, mosque.calcMethod ?? DEFAULT_CALC_METHOD)
       .then(({ timings, hijri, offline }) => {
@@ -1630,7 +1630,21 @@ export default function DisplayPage() {
         setIsOfflineEstimate(!!offline);
       })
       .catch(() => {});
-  }, [mosque, dateKey]);
+  }, [mosque]);
+
+  const dateKey = now?.toDateString() ?? '';
+  useEffect(() => {
+    refreshPrayerTimes();
+  }, [refreshPrayerTimes, dateKey]);
+
+  // Selagi masih mode offline, coba lagi berkala ke Aladhan — begitu internet nyala lagi di
+  // tengah hari, layar otomatis balik ke data online tanpa perlu nunggu pergantian hari atau
+  // di-refresh manual (lihat pertanyaan pemilik: "gimana caranya online lagi").
+  useEffect(() => {
+    if (!isOfflineEstimate) return;
+    const id = setInterval(refreshPrayerTimes, OFFLINE_RETRY_INTERVAL_MS);
+    return () => clearInterval(id);
+  }, [isOfflineEstimate, refreshPrayerTimes]);
 
   useEffect(() => {
     if (!hijri || !now) return;
