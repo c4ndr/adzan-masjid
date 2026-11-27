@@ -37,9 +37,10 @@ export default function PengurusPage() {
   const [loading, setLoading] = useState(true);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [role, setRole] = useState<Role>('viewer');
   const [submitting, setSubmitting] = useState(false);
-  const [lastLink, setLastLink] = useState<string | null>(null);
+  const [passwordNotice, setPasswordNotice] = useState<{ email: string; password: string } | null>(null);
 
   function loadMembers() {
     if (!mosqueId) return;
@@ -63,15 +64,22 @@ export default function PengurusPage() {
       const res = await fetch('/api/manajemen/members', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mosqueId, name: name.trim(), email: email.trim(), role }),
+        body: JSON.stringify({ mosqueId, name: name.trim(), email: email.trim(), role, password: password.trim() || undefined }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Gagal menambah pengurus');
+      const addedEmail = email.trim();
       setName('');
       setEmail('');
+      setPassword('');
       setRole('viewer');
-      setLastLink(data.passwordResetLink);
-      toast.success('Pengurus ditambahkan — bagikan tautan atur password ke orangnya');
+      if (data.initialPassword) {
+        setPasswordNotice({ email: addedEmail, password: data.initialPassword });
+        toast.success('Pengurus ditambahkan — beritahu password awalnya secara manual');
+      } else {
+        setPasswordNotice(null);
+        toast.success('Pengurus ditambahkan (pakai akun yang sudah ada, password tidak berubah)');
+      }
       loadMembers();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Gagal menambah pengurus');
@@ -95,15 +103,29 @@ export default function PengurusPage() {
     }
   }
 
-  async function generateResetLink(id: string) {
+  async function resetToDefaultPassword(m: MemberRow) {
+    if (!confirm(`Reset password "${m.name}" ke password bawaan? Password lamanya (apa pun itu) langsung tidak berlaku.`)) return;
     try {
-      const res = await fetch(`/api/manajemen/members/${id}/password-reset-link`, { method: 'POST' });
+      const res = await fetch(`/api/manajemen/members/${m.id}/reset-password`, { method: 'POST' });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Gagal membuat tautan');
-      setLastLink(data.passwordResetLink);
-      toast.success('Tautan dibuat — bagikan manual ke pengurusnya (belum ada email otomatis)');
+      if (!res.ok) throw new Error(data.error || 'Gagal reset password');
+      setPasswordNotice({ email: m.email, password: data.defaultPassword });
+      toast.success('Password direset — beritahu password barunya secara manual');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Gagal membuat tautan');
+      toast.error(err instanceof Error ? err.message : 'Gagal reset password');
+    }
+  }
+
+  async function deleteMember(m: MemberRow) {
+    if (!confirm(`Hapus "${m.name}" dari daftar pengurus? Akses panelnya langsung dicabut. Tindakan ini tidak bisa dibatalkan.`)) return;
+    try {
+      const res = await fetch(`/api/manajemen/members/${m.id}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Gagal menghapus pengurus');
+      toast.success('Pengurus dihapus');
+      loadMembers();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal menghapus pengurus');
     }
   }
 
@@ -116,13 +138,14 @@ export default function PengurusPage() {
         <p style={{ color: '#5B635C' }}>Kelola siapa yang punya akses ke panel ini dan perannya.</p>
       </div>
 
-      {lastLink && (
+      {passwordNotice && (
         <Card style={{ borderColor: '#B7832B', background: '#FBF0DC' }}>
           <CardContent className="space-y-2 py-4">
             <p className="text-sm font-medium" style={{ color: '#7A4B00' }}>
-              Tautan atur password (tampil sekali, belum ada email otomatis) — salin dan kirim manual:
+              Password awal untuk <strong>{passwordNotice.email}</strong> (tampil sekali, belum ada email otomatis) —
+              beritahu orangnya secara manual, dan minta ganti sendiri lewat menu &quot;Ganti Password&quot; setelah masuk:
             </p>
-            <Input readOnly value={lastLink} onFocus={(e) => e.currentTarget.select()} />
+            <Input readOnly value={passwordNotice.password} onFocus={(e) => e.currentTarget.select()} className="font-mono" />
           </CardContent>
         </Card>
       )}
@@ -141,6 +164,16 @@ export default function PengurusPage() {
               <Label>Email</Label>
               <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             </div>
+          </div>
+          <div className="space-y-2">
+            <Label>Password awal (opsional)</Label>
+            <Input
+              type="text"
+              placeholder="Kosongkan untuk pakai password bawaan otomatis"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <p className="text-xs" style={{ color: '#5B635C' }}>Minimal 8 karakter kalau diisi manual.</p>
           </div>
           <div className="space-y-2">
             <Label>Peran</Label>
@@ -185,8 +218,11 @@ export default function PengurusPage() {
                 <Switch checked={m.isActive} onCheckedChange={(v) => updateMember(m.id, { isActive: v })} />
                 <span className="text-sm" style={{ color: '#5B635C' }}>{m.isActive ? 'Aktif' : 'Nonaktif'}</span>
               </div>
-              <Button variant="outline" size="sm" onClick={() => generateResetLink(m.id)}>
-                Buat tautan reset password
+              <Button variant="outline" size="sm" onClick={() => resetToDefaultPassword(m)}>
+                Reset ke password bawaan
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => deleteMember(m)} style={{ color: '#9B2C1F' }}>
+                Hapus
               </Button>
             </CardContent>
           </Card>

@@ -21,6 +21,7 @@ import {
   Network,
   Settings,
   ChevronDown,
+  KeyRound,
   type LucideIcon,
 } from 'lucide-react';
 import { ManajemenAuthProvider, useManajemenAuth } from '@/lib/manajemen/auth-context';
@@ -40,7 +41,10 @@ interface NavLeaf {
 const NAV_GROUPS: { label: string | null; icon?: LucideIcon; items: NavLeaf[] }[] = [
   {
     label: null,
-    items: [{ href: '/manajemen', label: 'Dashboard', icon: LayoutDashboard }],
+    items: [
+      { href: '/manajemen', label: 'Dashboard', icon: LayoutDashboard },
+      { href: '/manajemen/ganti-password', label: 'Ganti Password', icon: KeyRound },
+    ],
   },
   {
     label: 'Keuangan',
@@ -80,7 +84,11 @@ const NAV_GROUPS: { label: string | null; icon?: LucideIcon; items: NavLeaf[] }[
   },
 ];
 
-const PUBLIC_PATHS = ['/manajemen/login', '/manajemen/reset-password'];
+const PUBLIC_PATHS = ['/manajemen/login'];
+// Boleh diakses meski mustResetPassword true -- supaya user yang dipaksa ganti password
+// masih bisa sampai ke halamannya sendiri, dan supaya ganti password sama sekali tidak
+// butuh izin aksi khusus (semua peran boleh ganti password sendiri).
+const RESET_PASSWORD_EXEMPT_PATH = '/manajemen/ganti-password';
 
 function NavLink({ item, active }: { item: NavLeaf; active: boolean }) {
   const Icon = item.icon;
@@ -158,6 +166,14 @@ function Shell({ children }: { children: React.ReactNode }) {
     const next = query ? `${pathname}?${query}` : pathname;
     router.replace(`/manajemen/login?next=${encodeURIComponent(next)}`);
   }, [loading, user, isPublic, pathname, searchParams, router]);
+
+  // Password baru saja direset ke password bawaan oleh Ketua (lihat /manajemen/pengurus) --
+  // paksa ganti dulu sebelum bisa pakai halaman lain mana pun, supaya password bawaan yang
+  // sama tidak terus-terusan dipakai.
+  useEffect(() => {
+    if (loading || !user?.mustResetPassword || isPublic || pathname === RESET_PASSWORD_EXEMPT_PATH) return;
+    router.replace(RESET_PASSWORD_EXEMPT_PATH);
+  }, [loading, user, isPublic, pathname, router]);
 
   if (isPublic) return <>{children}</>;
 

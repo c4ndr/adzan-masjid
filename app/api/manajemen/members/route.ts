@@ -3,7 +3,7 @@ import { prisma } from '@/lib/db';
 import { getCurrentUser } from '@/lib/manajemen/session';
 import { requireAction } from '@/lib/manajemen/guard';
 import { isValidRole } from '@/lib/manajemen/access';
-import { createPasswordResetToken } from '@/lib/manajemen/password-reset';
+import { hashPassword, validatePasswordStrength, DEFAULT_RESET_PASSWORD } from '@/lib/manajemen/password';
 import { writeAuditLog } from '@/lib/manajemen/audit';
 import { getClientIp } from '@/lib/manajemen/request-ip';
 
@@ -44,9 +44,17 @@ export async function POST(req: NextRequest) {
   const name = typeof body?.name === 'string' ? body.name.trim() : '';
   const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
   const role = typeof body?.role === 'string' ? body.role : '';
+  // Password manual opsional — kalau dikosongkan, pakai DEFAULT_RESET_PASSWORD. Cuma dipakai
+  // kalau akunnya BARU dibuat di sini — kalau emailnya sudah ada user-nya (ditambah ke masjid
+  // lain), password akun lama itu TIDAK disentuh sama sekali.
+  const manualPassword = typeof body?.password === 'string' ? body.password : '';
 
   if (!mosqueId || !name || !email || !isValidRole(role)) {
     return NextResponse.json({ error: 'Data tidak lengkap atau peran tidak valid' }, { status: 400 });
+  }
+  if (manualPassword) {
+    const weakness = validatePasswordStrength(manualPassword);
+    if (weakness) return NextResponse.json({ error: weakness }, { status: 400 });
   }
 
   const guard = await requireAction(user, mosqueId, 'manageMembers');
@@ -63,18 +71,13 @@ export async function POST(req: NextRequest) {
   }
 
   const ip = getClientIp(req);
+  const passwordUsed = manualPassword || DEFAULT_RESET_PASSWORD;
+  const passwordHash = await hashPassword(passwordUsed);
   const result = await prisma.$transaction(async (tx) => {
     const targetUser =
       existingUser ??
       (await tx.user.create({
-        data: {
-          name,
-          email,
-          // Belum punya password sampai Ketua membagikan tautan reset — lihat
-          // createPasswordResetToken di bawah. Hash acak ini sengaja tidak bisa dipakai login.
-          passwordHash: `unset:${crypto.randomUUID()}`,
-          mustResetPassword: true,
-        },
+        data: { name, email, passwordHash, mustResetPassword: true },
       }));
 
     const member = await tx.member.create({
@@ -83,8 +86,6 @@ export async function POST(req: NextRequest) {
 
     return { targetUser, member };
   });
-
-  const resetToken = await createPasswordResetToken(result.targetUser.id);
 
   await writeAuditLog({
     mosqueId,
@@ -98,6 +99,8 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({
     member: { id: result.member.id.toString(), role: result.member.role, isActive: true, name, email },
-    passwordResetLink: `/manajemen/reset-password?token=${resetToken}`,
+    // null kalau akunnya sudah ada sebelumnya (password lama tidak diubah, tidak perlu diberitahu
+    // password apa pun) — cuma terisi kalau akun BARU dibuat di sini.
+    initialPassword: existingUser ? null : passwordUsed,
   });
 }

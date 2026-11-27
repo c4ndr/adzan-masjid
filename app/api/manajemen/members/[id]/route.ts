@@ -66,3 +66,39 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
   return NextResponse.json({ member: { id: updated.id.toString(), role: updated.role, isActive: updated.isActive } });
 }
+
+// Hapus keanggotaan (bukan akun User-nya — akun bisa dipakai di masjid lain, dan riwayat
+// transaksi yang pernah dicatat/disetujui pengurus itu harus tetap utuh atribusinya).
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+  const { id } = await params;
+  const memberId = BigInt(id);
+  const existing = await prisma.member.findUnique({ where: { id: memberId } });
+  if (!existing) return NextResponse.json({ error: 'Pengurus tidak ditemukan' }, { status: 404 });
+
+  const guard = await requireAction(user, existing.mosqueId, 'manageMembers');
+  if ('error' in guard) return guard.error;
+
+  if (await isLastActiveChair(existing.mosqueId, memberId)) {
+    return NextResponse.json(
+      { error: 'Tidak bisa menghapus Ketua terakhir. Tunjuk Ketua kedua dahulu.' },
+      { status: 400 }
+    );
+  }
+
+  await prisma.member.delete({ where: { id: memberId } });
+
+  await writeAuditLog({
+    mosqueId: existing.mosqueId,
+    userId: user.id,
+    action: 'member.deleted',
+    entityType: 'member',
+    entityId: memberId.toString(),
+    before: { role: existing.role, isActive: existing.isActive },
+    ipAddress: getClientIp(req),
+  });
+
+  return NextResponse.json({ ok: true });
+}

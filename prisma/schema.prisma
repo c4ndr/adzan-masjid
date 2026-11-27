@@ -87,7 +87,6 @@ model User {
 
   members       Member[]
   sessions      Session[]
-  passwordResets PasswordReset[]
   auditLogs     AuditLog[]
   createdTransactions  Transaction[] @relation("TransactionCreatedBy")
   approvedTransactions Transaction[] @relation("TransactionApprovedBy")
@@ -132,22 +131,6 @@ model Session {
   user User @relation(fields: [userId], references: [id])
 
   @@map("sessions")
-}
-
-// Juga bukan di PRD bagian 5 — implementasi aturan 8.4 (reset password via tautan sekali
-// pakai, kedaluwarsa 60 menit). Belum ada layanan email di project ini, jadi untuk sekarang
-// tautannya ditampilkan di panel admin (Ketua relay manual ke pengurus), bukan dikirim email.
-model PasswordReset {
-  id         BigInt   @id @default(autoincrement())
-  userId     BigInt   @map("user_id")
-  tokenHash  String   @unique @map("token_hash")
-  expiresAt  DateTime @map("expires_at")
-  usedAt     DateTime? @map("used_at")
-  createdAt  DateTime @default(now()) @map("created_at")
-
-  user User @relation(fields: [userId], references: [id])
-
-  @@map("password_resets")
 }
 
 model AuditLog {
