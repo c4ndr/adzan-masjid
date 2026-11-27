@@ -55,6 +55,11 @@ export interface DisplaySettings {
   kajianEnabled: boolean;
   kajianDisplayMode: 'slideshow' | 'fixed';
   kasEnabled: boolean;
+  tickerInfoEnabled: boolean;
+  haditsFullscreenEnabled: boolean;
+  silentNoticeEnabled: boolean;
+  phbiEnabled: boolean;
+  fridayBannerEnabled: boolean;
   fontScale: number;
   prayerTimesScale: number;
 }

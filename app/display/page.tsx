@@ -195,6 +195,11 @@ const DEFAULT_SETTINGS: DisplaySettings = {
   kajianEnabled: true,
   kajianDisplayMode: 'slideshow',
   kasEnabled: true,
+  tickerInfoEnabled: true,
+  haditsFullscreenEnabled: true,
+  silentNoticeEnabled: true,
+  phbiEnabled: true,
+  fridayBannerEnabled: true,
   fontScale: 1,
   prayerTimesScale: 1,
 };
@@ -1725,11 +1730,14 @@ export default function DisplayPage() {
   }, [hijri, dateKey]);
 
   const tickerItems = useMemo(
-    () => [
-      ...announcements.map((a) => a.text),
-      ...hadits.map((h) => h.text + (h.source ? ` — ${h.source}` : '')),
-    ],
-    [announcements, hadits]
+    () =>
+      settings.tickerInfoEnabled
+        ? [
+            ...announcements.map((a) => a.text),
+            ...hadits.map((h) => h.text + (h.source ? ` — ${h.source}` : '')),
+          ]
+        : [],
+    [settings.tickerInfoEnabled, announcements, hadits]
   );
 
   const tickerText = tickerItems.join('     •     ');
@@ -1767,18 +1775,19 @@ export default function DisplayPage() {
   // dimasukkan sebagai baris di sini karena tidak ada ruang untuk rinciannya.
   const themedInfoRows = useMemo(() => {
     const nextStudy = tvFeed?.duties.next_study ?? null;
-    const rows: { label: string; value: string; note?: string }[] = [
-      {
+    const rows: { label: string; value: string; note?: string }[] = [];
+    if (settings.fridayBannerEnabled) {
+      rows.push({
         label: 'Khatib Jumat',
         value: tvFeed?.duties.friday_khatib || 'Belum dijadwalkan',
-      },
-      {
-        label: 'Kajian Berikutnya',
-        value: nextStudy?.title || nextStudy?.person || 'Belum ada jadwal',
-        note: nextStudy?.when,
-      },
-    ];
-    if (phbi && phbi.daysUntil >= 0) {
+      });
+    }
+    rows.push({
+      label: 'Kajian Berikutnya',
+      value: nextStudy?.title || nextStudy?.person || 'Belum ada jadwal',
+      note: nextStudy?.when,
+    });
+    if (settings.phbiEnabled && phbi && phbi.daysUntil >= 0) {
       rows.push({
         label: 'Hitung Mundur PHBI',
         value: phbi.name,
@@ -1786,7 +1795,7 @@ export default function DisplayPage() {
       });
     }
     return rows;
-  }, [tvFeed, phbi]);
+  }, [tvFeed, phbi, settings.fridayBannerEnabled, settings.phbiEnabled]);
 
   // Tahap 7 PRD bagian 6.10/7: ticker INFO tema "Tema Lengkap" sekarang ikut `ticker_mode`
   // dari pengaturan Tampilan TV (ganti dari pengumuman+kas Firestore) — hadits sudah punya
@@ -1837,10 +1846,12 @@ export default function DisplayPage() {
 
   const hadisTickerText = useMemo(
     () =>
-      haditsByCategory[activeHaditsCategory]
-        .map((h) => h.text + (h.source ? ` — ${h.source}` : ''))
-        .join('     •     '),
-    [haditsByCategory, activeHaditsCategory]
+      settings.tickerInfoEnabled
+        ? haditsByCategory[activeHaditsCategory]
+            .map((h) => h.text + (h.source ? ` — ${h.source}` : ''))
+            .join('     •     ')
+        : '',
+    [settings.tickerInfoEnabled, haditsByCategory, activeHaditsCategory]
   );
   const hadisTickerDurationSec = Math.max(20, hadisTickerText.length * 0.15);
 
@@ -1944,7 +1955,7 @@ export default function DisplayPage() {
         // Sejak Tahap 7 (content_tickers MySQL) hadits tidak lagi ditandai per-sholat seperti
         // Firestore dulu (skema PRD tidak punya field itu) — dipilih dari kategori "hadits" saja.
         const forThisPrayer = hadits.filter((h) => h.category === 'hadits');
-        if (forThisPrayer.length > 0) {
+        if (settings.haditsFullscreenEnabled && forThisPrayer.length > 0) {
           const dayIndex = Math.floor(now.getTime() / 86400000);
           const pick = forThisPrayer[dayIndex % forThisPrayer.length];
           setOverlayHadits(pick);
@@ -1957,12 +1968,14 @@ export default function DisplayPage() {
       const fireKeyIqomah = `${dateKey}-${key}-iqomah`;
       if (hasJustPassed(now, iqomahTime) && !firedRef.current.has(fireKeyIqomah)) {
         firedRef.current.add(fireKeyIqomah);
-        setShowSilentNotice(true);
-        clearTimeout(silentTimeoutRef.current);
-        silentTimeoutRef.current = setTimeout(
-          () => setShowSilentNotice(false),
-          (settings.silentNoticeDurationSec || 90) * 1000
-        );
+        if (settings.silentNoticeEnabled) {
+          setShowSilentNotice(true);
+          clearTimeout(silentTimeoutRef.current);
+          silentTimeoutRef.current = setTimeout(
+            () => setShowSilentNotice(false),
+            (settings.silentNoticeDurationSec || 90) * 1000
+          );
+        }
 
         // Beep 2x saat hitung mundur iqomah selesai (waktu sholat tiba) — audio terpisah dari suara
         // adzan supaya tidak saling memotong kalau jarak adzan-iqomah disetel sangat pendek.
@@ -1990,6 +2003,8 @@ export default function DisplayPage() {
     settings.adzanDefaultSoundUrl,
     settings.iqomahBeepUrl,
     settings.silentNoticeDurationSec,
+    settings.silentNoticeEnabled,
+    settings.haditsFullscreenEnabled,
     hadits,
   ]);
 
@@ -2060,7 +2075,7 @@ export default function DisplayPage() {
 
       <div className="relative z-10 flex flex-1 items-center justify-center overflow-hidden px-8">
         <div className="absolute left-4 top-4 z-20 flex flex-col items-start gap-3">
-          {settings.layoutStyle === 'card' && phbi && phbi.daysUntil >= 0 && (
+          {settings.layoutStyle === 'card' && settings.phbiEnabled && phbi && phbi.daysUntil >= 0 && (
             <div className="rounded-xl bg-pink-600/90 px-[2.25rem] py-[1.125rem] text-center text-[2.25rem] text-white shadow-lg">
               <span className="font-semibold">{phbi.name}</span>
               <span className="ml-2">{phbi.daysUntil === 0 ? 'Hari Ini' : `-${phbi.daysUntil} Hari`}</span>
@@ -2192,7 +2207,7 @@ export default function DisplayPage() {
         />
       )}
 
-      {jumatIni && !isThemed && (
+      {jumatIni && !isThemed && settings.fridayBannerEnabled && (
         <div className="relative z-10 border-t border-white/10 bg-black/40 px-8 py-3 text-center text-xl">
           <span className="font-semibold" style={{ color: settings.accentColor }}>
             Jumat Ini

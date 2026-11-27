@@ -20,7 +20,17 @@ const STRING_FIELDS = [
   'kajianDisplayMode',
 ] as const;
 const NULLABLE_STRING_FIELDS = ['adzanDefaultSoundUrl', 'iqomahBeepUrl'] as const;
-const BOOL_FIELDS = ['qrisEnabled', 'kepengurusanEnabled', 'kajianEnabled', 'kasEnabled'] as const;
+const BOOL_FIELDS = [
+  'qrisEnabled',
+  'kepengurusanEnabled',
+  'kajianEnabled',
+  'kasEnabled',
+  'tickerInfoEnabled',
+  'haditsFullscreenEnabled',
+  'silentNoticeEnabled',
+  'phbiEnabled',
+  'fridayBannerEnabled',
+] as const;
 const INT_FIELDS = ['backgroundSlideshowIntervalSec', 'silentNoticeDurationSec'] as const;
 const FLOAT_FIELDS = ['fontScale', 'prayerTimesScale'] as const;
 

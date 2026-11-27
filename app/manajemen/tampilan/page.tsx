@@ -55,6 +55,11 @@ interface ThemeState {
   kajianEnabled: boolean;
   kajianDisplayMode: 'slideshow' | 'fixed';
   kasEnabled: boolean;
+  tickerInfoEnabled: boolean;
+  haditsFullscreenEnabled: boolean;
+  silentNoticeEnabled: boolean;
+  phbiEnabled: boolean;
+  fridayBannerEnabled: boolean;
   fontScale: number;
   prayerTimesScale: number;
 }
@@ -82,6 +87,11 @@ const DEFAULT_THEME: ThemeState = {
   kajianEnabled: true,
   kajianDisplayMode: 'slideshow',
   kasEnabled: true,
+  tickerInfoEnabled: true,
+  haditsFullscreenEnabled: true,
+  silentNoticeEnabled: true,
+  phbiEnabled: true,
+  fridayBannerEnabled: true,
   fontScale: 1,
   prayerTimesScale: 1,
 };
@@ -800,7 +810,7 @@ export default function TampilanTvPage() {
                     </Select>
                     {theme.committeeDisplayStyle === 'chart' && (
                       <p className="text-xs" style={{ color: '#5B635C' }}>
-                        Atur jenjang tiap orang (Ketua, Wakil, Seksi, dst.) di menu Konten TV → tab Kepengurusan, kolom &quot;Tingkat&quot;.
+                        Atur jenjang tiap orang (Ketua, Wakil, Seksi, dst.) di menu Kepengurusan Masjid, kolom &quot;Tingkat&quot;.
                       </p>
                     )}
                   </>
@@ -820,6 +830,47 @@ export default function TampilanTvPage() {
                     </SelectContent>
                   </Select>
                 )}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
+            <CardHeader><CardTitle className="text-base">Konten Lain di TV</CardTitle></CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label>Ticker Info bawah</Label>
+                  <p className="text-xs" style={{ color: '#5B635C' }}>Teks berjalan gabungan Hadits/Doa/Niat/Pengumuman.</p>
+                </div>
+                <Switch checked={theme.tickerInfoEnabled} onCheckedChange={(v) => setTheme({ ...theme, tickerInfoEnabled: v })} />
+              </div>
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label>Hadits fullscreen setelah adzan</Label>
+                  <p className="text-xs" style={{ color: '#5B635C' }}>Muncul penuh layar ~45 detik tiap habis adzan.</p>
+                </div>
+                <Switch checked={theme.haditsFullscreenEnabled} onCheckedChange={(v) => setTheme({ ...theme, haditsFullscreenEnabled: v })} />
+              </div>
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label>Notice &quot;Harap Tenang&quot; sebelum iqomah</Label>
+                  <p className="text-xs" style={{ color: '#5B635C' }}>Pesan fullscreen pas hitung mundur iqomah (durasi diatur di bawah).</p>
+                </div>
+                <Switch checked={theme.silentNoticeEnabled} onCheckedChange={(v) => setTheme({ ...theme, silentNoticeEnabled: v })} />
+              </div>
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label>Badge hitung mundur PHBI</Label>
+                  <p className="text-xs" style={{ color: '#5B635C' }}>Info hari besar Islam mendekat (mis. &quot;-3 Hari&quot;).</p>
+                </div>
+                <Switch checked={theme.phbiEnabled} onCheckedChange={(v) => setTheme({ ...theme, phbiEnabled: v })} />
+              </div>
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label>Banner petugas Jumat</Label>
+                  <p className="text-xs" style={{ color: '#5B635C' }}>Kartu Khatib/Muroqi/Muadzin hari ini (khusus hari Jumat).</p>
+                </div>
+                <Switch checked={theme.fridayBannerEnabled} onCheckedChange={(v) => setTheme({ ...theme, fridayBannerEnabled: v })} />
               </div>
             </CardContent>
           </Card>

@@ -598,6 +598,12 @@ model DisplayTheme {
   // Ditinggalkan khusus utk banner kas di layout classic/paper (app/display/page.tsx) yang
   // belum dipindah (Fase 5 nanti pensiunkan /admin/kas & field ini sekaligus).
   kasEnabled                      Boolean  @default(true) @map("kas_enabled")
+  // 4 toggle baru (27 Nov 2026) buat konten yang sebelumnya otomatis tampil tanpa saklar.
+  tickerInfoEnabled               Boolean  @default(true) @map("ticker_info_enabled")
+  haditsFullscreenEnabled         Boolean  @default(true) @map("hadits_fullscreen_enabled")
+  silentNoticeEnabled             Boolean  @default(true) @map("silent_notice_enabled")
+  phbiEnabled                     Boolean  @default(true) @map("phbi_enabled")
+  fridayBannerEnabled             Boolean  @default(true) @map("friday_banner_enabled")
   fontScale                       Float    @default(1) @map("font_scale")
   prayerTimesScale                Float    @default(1) @map("prayer_times_scale")
   createdAt                       DateTime @default(now()) @map("created_at")
