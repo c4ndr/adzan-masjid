@@ -174,6 +174,9 @@ const VIDEO_MAX_DISPLAY_SEC = 180;
 const HADITS_CATEGORY_DISPLAY_SEC = 20;
 const SPLASH_MAX_WAIT_MS = 8000;
 const OFFLINE_RETRY_INTERVAL_MS = 15 * 60 * 1000;
+// Jam reload otomatis harian (waktu sistem TV) -- dini hari, saat kemungkinan besar tidak ada
+// jamaah yang sedang melihat jadwal/hitung mundur, supaya tidak mengganggu.
+const DAILY_RELOAD_HOUR = 3;
 
 const DEFAULT_SETTINGS: DisplaySettings = {
   backgroundType: 'color',
@@ -1259,6 +1262,17 @@ function NotPairedScreen({ onPaired }: { onPaired: (token: string) => void }) {
 
 export default function DisplayPage() {
   const now = useNow();
+
+  // Reload otomatis sekali sehari (dini hari) -- WebView di TV/STB biasanya dibuka sekali lalu
+  // dibiarkan menyala bertahun-tahun tanpa pernah di-restart, jadi tanpa ini pembaruan kode (fitur
+  // baru dkk) tidak akan pernah masuk sampai ada yang me-restart manual perangkatnya.
+  useEffect(() => {
+    if (!now) return;
+    if (now.getHours() === DAILY_RELOAD_HOUR && now.getMinutes() === 0 && now.getSeconds() < 2) {
+      window.location.reload();
+    }
+  }, [now]);
+
   const [mosque, setMosque] = useState<MosqueConfig | null>(null);
   const [settings, setSettings] = useState<DisplaySettings>(DEFAULT_SETTINGS);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
