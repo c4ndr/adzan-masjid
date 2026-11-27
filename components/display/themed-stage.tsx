@@ -161,15 +161,20 @@ function ClockCard({
   );
 }
 
+// Jumlah baris berubah-ubah (Kepengurusan/Kajian/PHBI toggle admin, Petugas Jumat cuma muncul
+// dalam jendela Kamis-Jumat) — tinggi kartu TETAP 208 (spek awal, supaya tidak geser kartu jam
+// & ayat di atas/bawahnya), jadi makin sedikit barisnya makin besar fontnya biar tidak keliatan
+// kosong, dan makin banyak barisnya makin kecil biar tidak bertumpuk/terpotong.
+const INFO_ROW_SIZES: Record<number, { markerHeight: number; labelSize: number; labelWidth: number; valueSize: number; noteSize: number; gap: number }> = {
+  1: { markerHeight: 60, labelSize: 22, labelWidth: 280, valueSize: 38, noteSize: 28, gap: 0 },
+  2: { markerHeight: 48, labelSize: 19, labelWidth: 250, valueSize: 30, noteSize: 24, gap: 10 },
+  3: { markerHeight: 40, labelSize: 16, labelWidth: 230, valueSize: 24, noteSize: 20, gap: 8 },
+};
+const INFO_ROW_SIZES_DENSE = { markerHeight: 30, labelSize: 14, labelWidth: 230, valueSize: 20, noteSize: 16, gap: 4 }; // 4+ baris
+
 function InfoCard({ token, rows }: Common & { rows: { label: string; value: string; note?: string }[] }) {
-  // Jumlah baris berubah-ubah (Kas lewat toggle admin, PHBI muncul kalau datanya ada) — tinggi kartu
-  // tetap 208 seperti spek, jadi kalau lebih dari 3 baris, kecilkan marker/font sedikit agar tidak
-  // bertumpuk, bukan mengubah tinggi kartu (yang bisa geser kartu jam & ayat di atas/bawahnya).
-  const dense = rows.length > 3;
-  const markerHeight = dense ? 30 : 40;
-  const labelSize = dense ? 14 : 16;
-  const valueSize = dense ? 20 : 24;
-  const noteSize = dense ? 16 : 20;
+  const { markerHeight, labelSize, labelWidth, valueSize, noteSize, gap } =
+    INFO_ROW_SIZES[rows.length] ?? INFO_ROW_SIZES_DENSE;
   return (
     <div
       style={{
@@ -191,13 +196,13 @@ function InfoCard({ token, rows }: Common & { rows: { label: string; value: stri
             alignItems: 'center',
             gap: 18,
             borderBottom: i < rows.length - 1 ? `1px solid ${token.line}` : 'none',
-            paddingBottom: i < rows.length - 1 ? (dense ? 4 : 8) : 0,
+            paddingBottom: i < rows.length - 1 ? gap : 0,
           }}
         >
           <span style={{ width: 6, height: markerHeight, background: i === 0 ? token.accent : token.line, flexShrink: 0 }} />
           <span
             style={{
-              width: 230,
+              width: labelWidth,
               fontSize: labelSize,
               color: token.muted,
               textTransform: 'uppercase',
