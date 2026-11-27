@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useActiveMembership } from '@/lib/manajemen/auth-context';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
@@ -19,6 +20,8 @@ function formatSize(bytes: number): string {
 }
 
 export default function FilesPage() {
+  const { can } = useActiveMembership();
+  const canManage = can('manageTvDisplay');
   const [currentFolder, setCurrentFolder] = useState('');
   const [folders, setFolders] = useState<FolderItem[]>([]);
   const [files, setFiles] = useState<FileItem[]>([]);
@@ -155,6 +158,7 @@ export default function FilesPage() {
         })}
       </div>
 
+      {canManage && (
       <div className="flex flex-wrap gap-2">
         <input ref={inputRef} type="file" onChange={handleUpload} className="hidden" />
         <Button type="button" variant="outline" onClick={() => inputRef.current?.click()} disabled={uploading}>
@@ -188,6 +192,7 @@ export default function FilesPage() {
           </DialogContent>
         </Dialog>
       </div>
+      )}
 
       {loading ? (
         <p className="text-sm" style={{ color: '#5B635C' }}>Memuat...</p>
@@ -211,9 +216,11 @@ export default function FilesPage() {
                   </div>
                   <span className="truncate text-sm font-medium" style={{ color: '#1A1D1A' }}>{folder.name}</span>
                 </button>
-                <Button variant="ghost" size="icon" onClick={() => handleDeleteFolder(folder)}>
-                  <Trash2 className="size-4" style={{ color: '#9B2C1F' }} />
-                </Button>
+                {canManage && (
+                  <Button variant="ghost" size="icon" onClick={() => handleDeleteFolder(folder)}>
+                    <Trash2 className="size-4" style={{ color: '#9B2C1F' }} />
+                  </Button>
+                )}
               </CardContent>
             </Card>
           ))}
@@ -242,9 +249,11 @@ export default function FilesPage() {
                     {formatSize(f.size)}
                   </div>
                 </div>
-                <Button variant="ghost" size="icon" onClick={() => handleDeleteFile(f)}>
-                  <Trash2 className="size-4" style={{ color: '#9B2C1F' }} />
-                </Button>
+                {canManage && (
+                  <Button variant="ghost" size="icon" onClick={() => handleDeleteFile(f)}>
+                    <Trash2 className="size-4" style={{ color: '#9B2C1F' }} />
+                  </Button>
+                )}
               </CardContent>
             </Card>
           ))}

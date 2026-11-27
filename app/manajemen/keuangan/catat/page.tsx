@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useManajemenAuth } from '@/lib/manajemen/auth-context';
+import { useActiveMembership } from '@/lib/manajemen/auth-context';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -28,14 +28,16 @@ function lastFridayStr() {
 }
 
 export default function CatatTransaksiPage() {
-  const { memberships } = useManajemenAuth();
-  const mosqueId = (memberships.find((m) => m.role === 'chair') ?? memberships[0])?.mosqueId;
+  const { mosqueId, can } = useActiveMembership();
   const router = useRouter();
+  const canRecordIncome = can('recordIncome');
+  const canRecordExpense = can('recordExpense');
 
   const [funds, setFunds] = useState<Fund[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [programs, setPrograms] = useState<ProgramOption[]>([]);
-  const [direction, setDirection] = useState<'in' | 'out'>('in');
+  // Default ke arah yang memang boleh dipakai perannya — sekretaris cuma boleh pengeluaran.
+  const [direction, setDirection] = useState<'in' | 'out'>(canRecordIncome ? 'in' : 'out');
   const [amountText, setAmountText] = useState('');
   const [fundId, setFundId] = useState('');
   const [categoryId, setCategoryId] = useState('');
@@ -134,6 +136,9 @@ export default function CatatTransaksiPage() {
   }
 
   if (!mosqueId) return <p style={{ color: '#5B635C' }}>Akun ini belum terhubung ke masjid mana pun.</p>;
+  if (!canRecordIncome && !canRecordExpense) {
+    return <p style={{ color: '#5B635C' }}>Peran Anda tidak punya akses mencatat transaksi.</p>;
+  }
 
   return (
     <div className="max-w-lg space-y-6">
@@ -142,32 +147,38 @@ export default function CatatTransaksiPage() {
         <p style={{ color: '#5B635C' }}>Pemasukan atau pengeluaran kas masjid.</p>
       </div>
 
-      <Button type="button" variant="outline" size="sm" onClick={applyShortcutInfaqJumat}>
-        Pakai pintasan: Infaq kotak amal Jumat
-      </Button>
+      {canRecordIncome && (
+        <Button type="button" variant="outline" size="sm" onClick={applyShortcutInfaqJumat}>
+          Pakai pintasan: Infaq kotak amal Jumat
+        </Button>
+      )}
 
       <Card style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
         <CardContent className="pt-6">
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="flex gap-2">
-              <Button
-                type="button"
-                className="flex-1"
-                variant={direction === 'in' ? undefined : 'outline'}
-                style={direction === 'in' ? { background: '#14532D' } : undefined}
-                onClick={() => setDirection('in')}
-              >
-                Pemasukan
-              </Button>
-              <Button
-                type="button"
-                className="flex-1"
-                variant={direction === 'out' ? undefined : 'outline'}
-                style={direction === 'out' ? { background: '#9B2C1F' } : undefined}
-                onClick={() => setDirection('out')}
-              >
-                Pengeluaran
-              </Button>
+              {canRecordIncome && (
+                <Button
+                  type="button"
+                  className="flex-1"
+                  variant={direction === 'in' ? undefined : 'outline'}
+                  style={direction === 'in' ? { background: '#14532D' } : undefined}
+                  onClick={() => setDirection('in')}
+                >
+                  Pemasukan
+                </Button>
+              )}
+              {canRecordExpense && (
+                <Button
+                  type="button"
+                  className="flex-1"
+                  variant={direction === 'out' ? undefined : 'outline'}
+                  style={direction === 'out' ? { background: '#9B2C1F' } : undefined}
+                  onClick={() => setDirection('out')}
+                >
+                  Pengeluaran
+                </Button>
+              )}
             </div>
 
             <div className="space-y-2">

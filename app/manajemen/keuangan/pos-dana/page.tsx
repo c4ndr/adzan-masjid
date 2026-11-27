@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useManajemenAuth } from '@/lib/manajemen/auth-context';
+import { useActiveMembership } from '@/lib/manajemen/auth-context';
 import { formatRupiah } from '@/lib/manajemen/format-client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,8 +15,7 @@ interface Fund { id: string; name: string; type: 'operational' | 'restricted'; i
 interface Category { id: string; direction: 'in' | 'out'; name: string; isActive: boolean }
 
 export default function PosDanaPage() {
-  const { memberships } = useManajemenAuth();
-  const mosqueId = (memberships.find((m) => m.role === 'chair') ?? memberships[0])?.mosqueId;
+  const { mosqueId, can } = useActiveMembership();
 
   const [funds, setFunds] = useState<Fund[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -85,6 +84,9 @@ export default function PosDanaPage() {
   }
 
   if (!mosqueId) return <p style={{ color: '#5B635C' }}>Akun ini belum terhubung ke masjid mana pun.</p>;
+  if (!can('manageFundsCategories')) {
+    return <p style={{ color: '#5B635C' }}>Peran Anda tidak punya akses mengelola pos dana & kategori.</p>;
+  }
 
   return (
     <div className="max-w-2xl space-y-6">

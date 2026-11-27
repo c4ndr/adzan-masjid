@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useManajemenAuth } from '@/lib/manajemen/auth-context';
+import { useActiveMembership } from '@/lib/manajemen/auth-context';
 import { formatRupiah } from '@/lib/manajemen/format-client';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -51,9 +51,8 @@ function currentMonth(): string {
 }
 
 export default function KeuanganPage() {
-  const { memberships } = useManajemenAuth();
+  const { mosqueId, can } = useActiveMembership();
   const router = useRouter();
-  const mosqueId = (memberships.find((m) => m.role === 'chair') ?? memberships[0])?.mosqueId;
 
   const [funds, setFunds] = useState<Fund[]>([]);
   const [fundId, setFundId] = useState<string>('all');
@@ -99,15 +98,21 @@ export default function KeuanganPage() {
           <p style={{ color: '#5B635C' }}>Buku kas, saldo per pos dana, dan transfer antar pos.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/manajemen/keuangan/pos-dana">
-            <Button variant="outline">Kelola Pos Dana &amp; Kategori</Button>
-          </Link>
-          <Link href="/manajemen/keuangan/transfer">
-            <Button variant="outline">Transfer antar pos</Button>
-          </Link>
-          <Link href="/manajemen/keuangan/catat">
-            <Button style={{ background: '#14532D' }}>+ Catat transaksi</Button>
-          </Link>
+          {can('manageFundsCategories') && (
+            <Link href="/manajemen/keuangan/pos-dana">
+              <Button variant="outline">Kelola Pos Dana &amp; Kategori</Button>
+            </Link>
+          )}
+          {can('transferBetweenFunds') && (
+            <Link href="/manajemen/keuangan/transfer">
+              <Button variant="outline">Transfer antar pos</Button>
+            </Link>
+          )}
+          {(can('recordIncome') || can('recordExpense')) && (
+            <Link href="/manajemen/keuangan/catat">
+              <Button style={{ background: '#14532D' }}>+ Catat transaksi</Button>
+            </Link>
+          )}
         </div>
       </div>
 

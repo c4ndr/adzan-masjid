@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useManajemenAuth } from '@/lib/manajemen/auth-context';
+import { useActiveMembership } from '@/lib/manajemen/auth-context';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -44,8 +44,7 @@ interface MosqueProfile {
 }
 
 export default function PengaturanMasjidPage() {
-  const { memberships } = useManajemenAuth();
-  const mosqueId = (memberships.find((m) => m.role === 'chair') ?? memberships[0])?.mosqueId;
+  const { mosqueId, can } = useActiveMembership();
 
   const [form, setForm] = useState<MosqueProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -109,6 +108,9 @@ export default function PengaturanMasjidPage() {
   }
 
   if (!mosqueId) return <p style={{ color: '#5B635C' }}>Akun ini belum terhubung ke masjid mana pun.</p>;
+  if (!can('mosqueSettings')) {
+    return <p style={{ color: '#5B635C' }}>Peran Anda tidak punya akses mengubah Pengaturan Masjid.</p>;
+  }
   if (loading || !form) return <p style={{ color: '#5B635C' }}>Memuat...</p>;
 
   return (

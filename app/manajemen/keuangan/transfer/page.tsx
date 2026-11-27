@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useManajemenAuth } from '@/lib/manajemen/auth-context';
+import { useActiveMembership } from '@/lib/manajemen/auth-context';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -14,8 +14,7 @@ import { toast } from 'sonner';
 interface Fund { id: string; name: string; type: 'operational' | 'restricted'; isActive: boolean }
 
 export default function TransferPage() {
-  const { memberships } = useManajemenAuth();
-  const mosqueId = (memberships.find((m) => m.role === 'chair') ?? memberships[0])?.mosqueId;
+  const { mosqueId, can } = useActiveMembership();
   const router = useRouter();
 
   const [funds, setFunds] = useState<Fund[]>([]);
@@ -70,6 +69,9 @@ export default function TransferPage() {
   }
 
   if (!mosqueId) return <p style={{ color: '#5B635C' }}>Akun ini belum terhubung ke masjid mana pun.</p>;
+  if (!can('transferBetweenFunds')) {
+    return <p style={{ color: '#5B635C' }}>Peran Anda tidak punya akses transfer antar pos dana.</p>;
+  }
 
   return (
     <div className="max-w-lg space-y-6">

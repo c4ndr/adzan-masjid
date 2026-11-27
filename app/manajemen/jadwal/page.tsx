@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useManajemenAuth } from '@/lib/manajemen/auth-context';
+import { useActiveMembership } from '@/lib/manajemen/auth-context';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -53,8 +53,8 @@ function addDays(d: Date, n: number) {
 }
 
 export default function JadwalPetugasPage() {
-  const { memberships } = useManajemenAuth();
-  const mosqueId = (memberships.find((m) => m.role === 'chair') ?? memberships[0])?.mosqueId;
+  const { mosqueId, can } = useActiveMembership();
+  const canManage = can('manageDutySchedules');
 
   const [weekStart, setWeekStart] = useState(() => mondayOf(new Date()));
   const [schedules, setSchedules] = useState<DutyItem[]>([]);
@@ -149,9 +149,11 @@ export default function JadwalPetugasPage() {
           <h1 className="text-2xl font-semibold" style={{ color: '#1A1D1A' }}>Jadwal Petugas</h1>
           <p style={{ color: '#5B635C' }}>Khatib Jumat, imam, muadzin, dan kajian per pekan.</p>
         </div>
-        <Button style={{ background: '#14532D' }} onClick={() => (showForm ? resetForm() : setShowForm(true))}>
-          {showForm ? 'Tutup' : '+ Tambah jadwal'}
-        </Button>
+        {canManage && (
+          <Button style={{ background: '#14532D' }} onClick={() => (showForm ? resetForm() : setShowForm(true))}>
+            {showForm ? 'Tutup' : '+ Tambah jadwal'}
+          </Button>
+        )}
       </div>
 
       <div className="flex items-center justify-between rounded-md border p-2" style={{ borderColor: '#E4E2D9' }}>
@@ -228,10 +230,12 @@ export default function JadwalPetugasPage() {
                       {e.title ? ` — ${e.title}` : ''} · {e.personName}
                       {e.time ? ` · ${e.time}` : ''}
                     </div>
-                    <div className="flex gap-1">
-                      <Button variant="outline" size="sm" onClick={() => startEdit(e)}>Ubah</Button>
-                      <Button variant="outline" size="sm" onClick={() => remove(e.id)}>Hapus</Button>
-                    </div>
+                    {canManage && (
+                      <div className="flex gap-1">
+                        <Button variant="outline" size="sm" onClick={() => startEdit(e)}>Ubah</Button>
+                        <Button variant="outline" size="sm" onClick={() => remove(e.id)}>Hapus</Button>
+                      </div>
+                    )}
                   </div>
                 ))}
               </CardContent>

@@ -24,7 +24,8 @@ import {
   KeyRound,
   type LucideIcon,
 } from 'lucide-react';
-import { ManajemenAuthProvider, useManajemenAuth } from '@/lib/manajemen/auth-context';
+import { ManajemenAuthProvider, useManajemenAuth, useActiveMembership } from '@/lib/manajemen/auth-context';
+import type { ManagementAction } from '@/lib/manajemen/rbac';
 import { Button } from '@/components/ui/button';
 
 const plusJakarta = Plus_Jakarta_Sans({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800'] });
@@ -33,6 +34,10 @@ interface NavLeaf {
   href: string;
   label: string;
   icon: LucideIcon;
+  // Tidak diisi = selalu tampil ke siapa pun yang login (Dashboard, Ganti Password). Diisi =
+  // menu disembunyikan total dari sidebar kalau peran user tidak punya hak ini — dicek
+  // dengan tabel yang SAMA dengan backend (lib/manajemen/rbac.ts), bukan menebak sendiri.
+  requiredAction?: ManagementAction;
 }
 
 // 27 Nov 2026: sebelumnya 12 menu rata (flat) bikin sidebar padat — dikelompokkan jadi beberapa
@@ -50,36 +55,36 @@ const NAV_GROUPS: { label: string | null; icon?: LucideIcon; items: NavLeaf[] }[
     label: 'Keuangan',
     icon: Wallet,
     items: [
-      { href: '/manajemen/keuangan', label: 'Keuangan & Pos Dana', icon: Wallet },
-      { href: '/manajemen/program', label: 'Program & Anggaran', icon: Target },
-      { href: '/manajemen/aset', label: 'Aset & Inventaris', icon: Boxes },
-      { href: '/manajemen/laporan', label: 'Laporan', icon: FileText },
+      { href: '/manajemen/keuangan', label: 'Keuangan & Pos Dana', icon: Wallet, requiredAction: 'viewDashboardReports' },
+      { href: '/manajemen/program', label: 'Program & Anggaran', icon: Target, requiredAction: 'viewDashboardReports' },
+      { href: '/manajemen/aset', label: 'Aset & Inventaris', icon: Boxes, requiredAction: 'viewDashboardReports' },
+      { href: '/manajemen/laporan', label: 'Laporan', icon: FileText, requiredAction: 'viewDashboardReports' },
     ],
   },
   {
     label: 'Tampilan TV',
     icon: Tv,
     items: [
-      { href: '/manajemen/tampilan', label: 'Tampilan TV', icon: Tv },
-      { href: '/manajemen/konten', label: 'Konten TV', icon: Megaphone },
-      { href: '/manajemen/kepengurusan', label: 'Kepengurusan Masjid', icon: Network },
+      { href: '/manajemen/tampilan', label: 'Tampilan TV', icon: Tv, requiredAction: 'manageTvDisplay' },
+      { href: '/manajemen/konten', label: 'Konten TV', icon: Megaphone, requiredAction: 'manageTvDisplay' },
+      { href: '/manajemen/kepengurusan', label: 'Kepengurusan Masjid', icon: Network, requiredAction: 'manageTvDisplay' },
     ],
   },
   {
     label: 'Jadwal & Pengurus',
     icon: CalendarDays,
     items: [
-      { href: '/manajemen/jadwal', label: 'Jadwal Petugas', icon: CalendarDays },
-      { href: '/manajemen/pengurus', label: 'Pengurus & Akses', icon: Users },
+      { href: '/manajemen/jadwal', label: 'Jadwal Petugas', icon: CalendarDays, requiredAction: 'viewDashboardReports' },
+      { href: '/manajemen/pengurus', label: 'Pengurus & Akses', icon: Users, requiredAction: 'manageMembers' },
     ],
   },
   {
     label: 'Sistem',
     icon: Settings,
     items: [
-      { href: '/manajemen/files', label: 'File', icon: Folder },
-      { href: '/manajemen/apk', label: 'Download APK', icon: Smartphone },
-      { href: '/manajemen/pengaturan', label: 'Pengaturan Masjid', icon: Landmark },
+      { href: '/manajemen/files', label: 'File', icon: Folder, requiredAction: 'manageTvDisplay' },
+      { href: '/manajemen/apk', label: 'Download APK', icon: Smartphone, requiredAction: 'manageTvDisplay' },
+      { href: '/manajemen/pengaturan', label: 'Pengaturan Masjid', icon: Landmark, requiredAction: 'mosqueSettings' },
     ],
   },
 ];
@@ -110,18 +115,27 @@ function NavLink({ item, active }: { item: NavLeaf; active: boolean }) {
 function NavGroup({
   group,
   isActive,
+  can,
 }: {
   group: { label: string | null; icon?: LucideIcon; items: NavLeaf[] };
   isActive: (href: string) => boolean;
+  can: (action: ManagementAction) => boolean;
 }) {
-  const hasActiveChild = group.items.some((item) => isActive(item.href));
   const [openedByUser, setOpenedByUser] = useState<boolean | null>(null);
   const open = openedByUser ?? true;
+
+  // Menu yang perannya tidak berhak disembunyikan total dari sidebar — bukan cuma halaman
+  // tujuannya yang menolak (lihat masing-masing page.tsx), supaya tidak ada menu yang kelihatan
+  // tapi ujung-ujungnya "Peran Anda tidak punya akses" begitu diklik.
+  const visibleItems = group.items.filter((item) => !item.requiredAction || can(item.requiredAction));
+  if (visibleItems.length === 0) return null;
+
+  const hasActiveChild = visibleItems.some((item) => isActive(item.href));
 
   if (!group.label) {
     return (
       <>
-        {group.items.map((item) => (
+        {visibleItems.map((item) => (
           <NavLink key={item.href} item={item} active={isActive(item.href)} />
         ))}
       </>
@@ -141,7 +155,7 @@ function NavGroup({
         <span className="flex-1">{group.label}</span>
         <ChevronDown className={`size-3.5 transition-transform ${open ? '' : '-rotate-90'}`} />
       </button>
-      {group.items.map((item) => (
+      {visibleItems.map((item) => (
         <div key={item.href} className={open || hasActiveChild ? 'contents' : 'contents sm:hidden'}>
           <NavLink item={item} active={isActive(item.href)} />
         </div>
@@ -151,7 +165,8 @@ function NavGroup({
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
-  const { user, memberships, loading, logout } = useManajemenAuth();
+  const { user, loading, logout } = useManajemenAuth();
+  const { mosqueName, can } = useActiveMembership();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -187,7 +202,6 @@ function Shell({ children }: { children: React.ReactNode }) {
 
   if (!user) return null;
 
-  const chairMosque = memberships.find((m) => m.role === 'chair') ?? memberships[0];
   const isActive = (href: string) => pathname === href || (href !== '/manajemen' && pathname.startsWith(`${href}/`));
 
   return (
@@ -198,11 +212,11 @@ function Shell({ children }: { children: React.ReactNode }) {
       >
         <div className="px-2 text-white">
           <p className="font-semibold">ZasaQu Masjid</p>
-          <p className="text-xs text-white/60">{chairMosque?.mosqueName ?? '-'}</p>
+          <p className="text-xs text-white/60">{mosqueName ?? '-'}</p>
         </div>
         <nav className="flex flex-row flex-wrap gap-1 sm:mt-6 sm:flex-1 sm:flex-col sm:flex-nowrap">
           {NAV_GROUPS.map((group, groupIndex) => (
-            <NavGroup key={group.label ?? `group-${groupIndex}`} group={group} isActive={isActive} />
+            <NavGroup key={group.label ?? `group-${groupIndex}`} group={group} isActive={isActive} can={can} />
           ))}
         </nav>
         <Button

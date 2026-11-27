@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterAll } from 'vitest';
 import { prisma, resetDb } from './db-helpers';
 import { getMembership, isLastActiveChair } from '@/lib/manajemen/access';
-import { requireAction } from '@/lib/manajemen/guard';
+import { requireAction, requireAnyAction } from '@/lib/manajemen/guard';
 
 beforeEach(resetDb);
 afterAll(async () => {
@@ -65,5 +65,47 @@ describe('Ketua terakhir tidak bisa dinonaktifkan', () => {
       data: { mosqueId: mosque.id, userId: viewerUser.id, role: 'viewer' },
     });
     expect(await isLastActiveChair(mosque.id, viewerMember.id)).toBe(false);
+  });
+});
+
+describe('requireAnyAction (/api/files — folder bersama, bukan data per-mosque)', () => {
+  it('viewer ditolak upload/hapus file tampilan TV', async () => {
+    const { mosque } = await makeMosqueWithChair();
+    const viewerUser = await prisma.user.create({
+      data: { name: 'Viewer', email: `viewer2-${mosque.id}@test.local`, passwordHash: 'x' },
+    });
+    await prisma.member.create({ data: { mosqueId: mosque.id, userId: viewerUser.id, role: 'viewer' } });
+
+    const guard = await requireAnyAction(
+      { id: viewerUser.id, name: '', email: '', isSuperAdmin: false, mustResetPassword: false },
+      'manageTvDisplay'
+    );
+    expect('error' in guard).toBe(true);
+  });
+
+  it('chair boleh upload/hapus file tampilan TV', async () => {
+    const { user } = await makeMosqueWithChair();
+    const guard = await requireAnyAction(
+      { id: user.id, name: '', email: '', isSuperAdmin: false, mustResetPassword: false },
+      'manageTvDisplay'
+    );
+    expect('error' in guard).toBe(false);
+  });
+
+  it('kalau punya banyak keanggotaan, cukup SALAH SATU yang berhak', async () => {
+    const { mosque: mosqueA } = await makeMosqueWithChair();
+    const mosqueB = await prisma.mosque.create({ data: { name: 'Masjid B2', address: 'Jl. B2' } });
+    const user = await prisma.user.create({
+      data: { name: 'Operator Ganda', email: `operator-${mosqueA.id}@test.local`, passwordHash: 'x' },
+    });
+    // viewer di masjid A (tidak berhak), tv_operator di masjid B (berhak manageTvDisplay).
+    await prisma.member.create({ data: { mosqueId: mosqueA.id, userId: user.id, role: 'viewer' } });
+    await prisma.member.create({ data: { mosqueId: mosqueB.id, userId: user.id, role: 'tv_operator' } });
+
+    const guard = await requireAnyAction(
+      { id: user.id, name: '', email: '', isSuperAdmin: false, mustResetPassword: false },
+      'manageTvDisplay'
+    );
+    expect('error' in guard).toBe(false);
   });
 });

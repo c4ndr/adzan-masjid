@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { roleCan, type ManagementAction } from './rbac';
 
 export interface Membership {
   mosqueId: string;
@@ -81,4 +82,22 @@ export function useManajemenAuth() {
   const ctx = useContext(ManajemenAuthContext);
   if (!ctx) throw new Error('useManajemenAuth must be used within ManajemenAuthProvider');
   return ctx;
+}
+
+// Dipakai HAMPIR SEMUA halaman /manajemen — sebelumnya tiap halaman nulis sendiri-sendiri
+// "memberships.find(m => m.role === 'chair') ?? memberships[0]" cuma buat ambil mosqueId,
+// TANPA pernah memakai role-nya buat menyembunyikan/menonaktifkan tombol. Backend sudah benar
+// menolak aksi yang tidak sesuai peran (lib/manajemen/rbac.ts + guard.ts), tapi tampilannya
+// sama sekali tidak mencerminkan itu — viewer/treasurer melihat tombol yang sama persis dengan
+// Ketua. `can(action)` di sini memakai tabel peran YANG SAMA dengan backend (satu sumber
+// kebenaran, lib/manajemen/rbac.ts), supaya tidak ada tombol yang kelihatan tapi ditolak diam-diam.
+export function useActiveMembership() {
+  const { memberships } = useManajemenAuth();
+  const membership = memberships.find((m) => m.role === 'chair') ?? memberships[0];
+  return {
+    mosqueId: membership?.mosqueId,
+    mosqueName: membership?.mosqueName,
+    role: membership?.role,
+    can: (action: ManagementAction) => (membership ? roleCan(membership.role, action) : false),
+  };
 }

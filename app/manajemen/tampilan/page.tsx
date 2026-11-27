@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { useManajemenAuth } from '@/lib/manajemen/auth-context';
+import { useActiveMembership } from '@/lib/manajemen/auth-context';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -106,8 +106,7 @@ const TICKER_CATEGORY_LABEL: Record<TickerCategory, string> = {
 };
 
 export default function TampilanTvPage() {
-  const { memberships } = useManajemenAuth();
-  const mosqueId = (memberships.find((m) => m.role === 'chair') ?? memberships[0])?.mosqueId;
+  const { mosqueId, can } = useActiveMembership();
 
   const [devices, setDevices] = useState<Device[]>([]);
   const [slides, setSlides] = useState<SlideItem[]>([]);
@@ -389,6 +388,9 @@ export default function TampilanTvPage() {
   }
 
   if (!mosqueId) return <p style={{ color: '#5B635C' }}>Akun ini belum terhubung ke masjid mana pun.</p>;
+  if (!can('manageTvDisplay')) {
+    return <p style={{ color: '#5B635C' }}>Peran Anda tidak punya akses mengelola Tampilan TV.</p>;
+  }
 
   return (
     <div className="max-w-3xl space-y-6">

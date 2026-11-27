@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { Member } from '@prisma/client';
+import { prisma } from '@/lib/db';
 import type { SessionUser } from '@/lib/manajemen/session';
 import { getMembership } from '@/lib/manajemen/access';
 import { roleCan, type ManagementAction } from '@/lib/manajemen/rbac';
@@ -21,4 +22,16 @@ export async function requireAction(
     return { error: NextResponse.json({ error: 'Peran Anda tidak punya akses ini' }, { status: 403 }) };
   }
   return { member };
+}
+
+// Dipakai khusus /api/files (folder upload bersama, bukan data per-mosque di skema) — tidak ada
+// mosqueId untuk dicek, jadi cukup pastikan SALAH SATU keanggotaan aktif user ini punya hak
+// `manageTvDisplay` (viewer/treasurer tetap ditolak upload/hapus file tampilan TV).
+export async function requireAnyAction(
+  user: SessionUser,
+  action: ManagementAction
+): Promise<{ ok: true } | { error: NextResponse }> {
+  const memberships = await prisma.member.findMany({ where: { userId: user.id, isActive: true } });
+  if (memberships.some((m) => roleCan(m.role, action))) return { ok: true };
+  return { error: NextResponse.json({ error: 'Peran Anda tidak punya akses ini' }, { status: 403 }) };
 }

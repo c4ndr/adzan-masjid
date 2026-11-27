@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { useManajemenAuth } from '@/lib/manajemen/auth-context';
+import { useActiveMembership } from '@/lib/manajemen/auth-context';
 import { formatRupiah } from '@/lib/manajemen/format-client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -53,10 +53,9 @@ async function printQrLabel(code: string) {
 }
 
 export default function AsetPage() {
-  const { memberships } = useManajemenAuth();
-  const membership = memberships.find((m) => m.role === 'chair') ?? memberships[0];
-  const mosqueId = membership?.mosqueId;
-  const canOpenWaqf = membership?.role === 'chair' || membership?.role === 'secretary';
+  const { mosqueId, can } = useActiveMembership();
+  const canOpenWaqf = can('openWaqfDocuments');
+  const canManageAssets = can('manageAssets');
 
   const [assets, setAssets] = useState<AssetItem[]>([]);
   const [q, setQ] = useState('');
@@ -158,9 +157,11 @@ export default function AsetPage() {
           <h1 className="text-2xl font-semibold" style={{ color: '#1A1D1A' }}>Aset &amp; Inventaris</h1>
           <p style={{ color: '#5B635C' }}>Barang inventaris dan aset wakaf masjid.</p>
         </div>
-        <Button style={{ background: '#14532D' }} onClick={() => setShowForm((v) => !v)}>
-          {showForm ? 'Tutup' : '+ Tambah aset'}
-        </Button>
+        {canManageAssets && (
+          <Button style={{ background: '#14532D' }} onClick={() => setShowForm((v) => !v)}>
+            {showForm ? 'Tutup' : '+ Tambah aset'}
+          </Button>
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -300,21 +301,25 @@ export default function AsetPage() {
                   <TableCell>{a.quantity} {a.unit}</TableCell>
                   <TableCell>{SOURCE_LABEL[a.source]}</TableCell>
                   <TableCell>
-                    <Select value={a.condition} onValueChange={(v) => changeCondition(a.id, v as AssetItem['condition'])}>
-                      <SelectTrigger className="h-7 w-32 text-xs">
-                        <Badge style={CONDITION_BADGE[a.condition]}>{CONDITION_LABEL[a.condition]}</Badge>
-                      </SelectTrigger>
-                      <SelectContent>
-                        {Object.entries(CONDITION_LABEL).map(([value, label]) => (
-                          <SelectItem key={value} value={value}>{label}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    {canManageAssets ? (
+                      <Select value={a.condition} onValueChange={(v) => changeCondition(a.id, v as AssetItem['condition'])}>
+                        <SelectTrigger className="h-7 w-32 text-xs">
+                          <Badge style={CONDITION_BADGE[a.condition]}>{CONDITION_LABEL[a.condition]}</Badge>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {Object.entries(CONDITION_LABEL).map(([value, label]) => (
+                            <SelectItem key={value} value={value}>{label}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    ) : (
+                      <Badge style={CONDITION_BADGE[a.condition]}>{CONDITION_LABEL[a.condition]}</Badge>
+                    )}
                   </TableCell>
                   <TableCell>{a.value ? formatRupiah(a.value) : '-'}</TableCell>
                   <TableCell className="space-x-1 whitespace-nowrap">
                     <Button variant="outline" size="sm" onClick={() => printQrLabel(a.code)}>Cetak QR</Button>
-                    {!a.isArchived && (
+                    {canManageAssets && !a.isArchived && (
                       <Button variant="outline" size="sm" onClick={() => archiveAsset(a.id)}>Arsipkan</Button>
                     )}
                   </TableCell>

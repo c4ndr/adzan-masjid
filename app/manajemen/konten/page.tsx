@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useManajemenAuth } from '@/lib/manajemen/auth-context';
+import { useActiveMembership } from '@/lib/manajemen/auth-context';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -21,8 +21,7 @@ interface WeeklyClassItem {
 const DAY_LABELS = ['Ahad', 'Senin', 'Selasa', 'Rabu', 'Kamis', "Jum'at", 'Sabtu'];
 
 export default function KontenTvPage() {
-  const { memberships } = useManajemenAuth();
-  const mosqueId = (memberships.find((m) => m.role === 'chair') ?? memberships[0])?.mosqueId;
+  const { mosqueId, can } = useActiveMembership();
 
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
   const [classes, setClasses] = useState<WeeklyClassItem[]>([]);
@@ -113,6 +112,9 @@ export default function KontenTvPage() {
   }
 
   if (!mosqueId) return <p style={{ color: '#5B635C' }}>Akun ini belum terhubung ke masjid mana pun.</p>;
+  if (!can('manageTvDisplay')) {
+    return <p style={{ color: '#5B635C' }}>Peran Anda tidak punya akses mengelola Konten TV.</p>;
+  }
 
   return (
     <div className="max-w-3xl space-y-6">

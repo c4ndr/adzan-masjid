@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { readdir, mkdir, writeFile, stat } from 'fs/promises';
 import path from 'path';
 import { getCurrentUser } from '@/lib/manajemen/session';
+import { requireAnyAction } from '@/lib/manajemen/guard';
 import { UPLOADS_DIR, resolveUploadPath, sanitizeEntryName, buildFileUrl } from '@/lib/uploads-fs';
 
 const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.jfif', '.png', '.webp', '.gif', '.avif', '.bmp', '.svg', '.heic', '.heif']);
@@ -117,9 +118,14 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   // Fase 1 migrasi "satu login" — sebelumnya cek token Firebase (requireSignedIn),
   // sekarang pakai sesi MySQL yang sama dengan /manajemen & /admin.
-  if (!(await getCurrentUser())) {
+  const user = await getCurrentUser();
+  if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  // Folder upload ini dipakai buat aset tampilan TV (background/slide/logo/APK dst) — bukan
+  // data per-mosque, jadi dicek "salah satu keanggotaan aktif punya hak manageTvDisplay".
+  const guard = await requireAnyAction(user, 'manageTvDisplay');
+  if ('error' in guard) return guard.error;
 
   const formData = await req.formData();
   const folderRaw = formData.get('folder');

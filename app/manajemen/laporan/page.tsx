@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useManajemenAuth } from '@/lib/manajemen/auth-context';
+import { useActiveMembership } from '@/lib/manajemen/auth-context';
 import { formatRupiah } from '@/lib/manajemen/format-client';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -18,8 +18,7 @@ function todayStr() { return new Date().toISOString().slice(0, 10); }
 function thisMonthStr() { return new Date().toISOString().slice(0, 7); }
 
 export default function LaporanPage() {
-  const { memberships } = useManajemenAuth();
-  const mosqueId = (memberships.find((m) => m.role === 'chair') ?? memberships[0])?.mosqueId;
+  const { mosqueId } = useActiveMembership();
 
   const [funds, setFunds] = useState<Fund[]>([]);
   const [type, setType] = useState<ReportType>('friday');

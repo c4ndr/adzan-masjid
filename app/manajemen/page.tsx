@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useManajemenAuth } from '@/lib/manajemen/auth-context';
+import { useManajemenAuth, useActiveMembership } from '@/lib/manajemen/auth-context';
 import { formatRupiah } from '@/lib/manajemen/format-client';
 import { formatHijriDate, fetchHijriDate, type HijriDate } from '@/lib/prayer-times';
 import { Button } from '@/components/ui/button';
@@ -26,9 +26,8 @@ interface DashboardData {
 }
 
 export default function DashboardPage() {
-  const { memberships, user } = useManajemenAuth();
-  const membership = memberships.find((m) => m.role === 'chair') ?? memberships[0];
-  const mosqueId = membership?.mosqueId;
+  const { user } = useManajemenAuth();
+  const { mosqueId, role, can } = useActiveMembership();
 
   const [data, setData] = useState<DashboardData | null>(null);
   const [hijri, setHijri] = useState<HijriDate | null>(null);
@@ -75,8 +74,12 @@ export default function DashboardPage() {
           <a href={`/api/manajemen/reports/pdf?mosqueId=${mosqueId}&type=monthly&date=${new Date().toISOString().slice(0, 7)}`} target="_blank" rel="noreferrer">
             <Button variant="outline">Unduh Laporan PDF</Button>
           </a>
-          <Link href="/manajemen/keuangan/catat"><Button variant="outline">+ Pengeluaran</Button></Link>
-          <Link href="/manajemen/keuangan/catat"><Button style={{ background: '#14532D' }}>+ Pemasukan</Button></Link>
+          {can('recordExpense') && (
+            <Link href="/manajemen/keuangan/catat"><Button variant="outline">+ Pengeluaran</Button></Link>
+          )}
+          {can('recordIncome') && (
+            <Link href="/manajemen/keuangan/catat"><Button style={{ background: '#14532D' }}>+ Pemasukan</Button></Link>
+          )}
         </div>
       </div>
 
@@ -155,7 +158,7 @@ export default function DashboardPage() {
         <Card style={{ borderColor: '#B7832B', borderRadius: 16, background: '#FBF0DC' }}>
           <CardContent className="space-y-2 py-4">
             <p className="font-medium" style={{ color: '#7A4B00' }}>
-              {membership?.role === 'chair' ? 'Menunggu persetujuan Ketua' : 'Pengajuan Anda yang menunggu persetujuan'}
+              {role === 'chair' ? 'Menunggu persetujuan Ketua' : 'Pengajuan Anda yang menunggu persetujuan'}
             </p>
             {data.pendingApprovals.map((p) => (
               <Link key={p.id} href={`/manajemen/keuangan/${p.id}`} className="block text-sm underline" style={{ color: '#7A4B00' }}>

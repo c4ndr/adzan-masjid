@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useManajemenAuth } from '@/lib/manajemen/auth-context';
+import { useActiveMembership } from '@/lib/manajemen/auth-context';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -18,8 +18,7 @@ function formatSize(bytes: number): string {
 }
 
 export default function ApkPage() {
-  const { memberships } = useManajemenAuth();
-  const mosqueId = (memberships.find((m) => m.role === 'chair') ?? memberships[0])?.mosqueId;
+  const { mosqueId, can } = useActiveMembership();
 
   const [release, setRelease] = useState<ApkRelease | null>(null);
   const [existingApks, setExistingApks] = useState<FileItem[]>([]);
@@ -87,6 +86,9 @@ export default function ApkPage() {
   }
 
   if (!mosqueId) return <p style={{ color: '#5B635C' }}>Akun ini belum terhubung ke masjid mana pun.</p>;
+  if (!can('manageTvDisplay')) {
+    return <p style={{ color: '#5B635C' }}>Peran Anda tidak punya akses ke menu ini.</p>;
+  }
 
   return (
     <div className="max-w-xl space-y-6">

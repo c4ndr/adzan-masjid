@@ -3,6 +3,7 @@ import { readFile, unlink, rm, stat } from 'fs/promises';
 import { createReadStream, ReadStream } from 'fs';
 import path from 'path';
 import { getCurrentUser } from '@/lib/manajemen/session';
+import { requireAnyAction } from '@/lib/manajemen/guard';
 import { UPLOADS_DIR } from '@/lib/uploads-fs';
 
 // Readable.toWeb() lempar ERR_INVALID_STATE (uncaught) kalau klien cancel request
@@ -122,9 +123,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ path
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
   // Fase 1 migrasi "satu login" — sebelumnya cek token Firebase (requireSignedIn),
   // sekarang pakai sesi MySQL yang sama dengan /manajemen & /admin.
-  if (!(await getCurrentUser())) {
+  const user = await getCurrentUser();
+  if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const guard = await requireAnyAction(user, 'manageTvDisplay');
+  if ('error' in guard) return guard.error;
 
   const { path: segments } = await params;
   const resolved = path.resolve(UPLOADS_DIR, path.join(...segments));

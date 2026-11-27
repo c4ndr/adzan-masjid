@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useManajemenAuth } from '@/lib/manajemen/auth-context';
+import { useActiveMembership } from '@/lib/manajemen/auth-context';
 import { formatRupiah } from '@/lib/manajemen/format-client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -56,8 +56,7 @@ function progressPct(used: string, total: string): number {
 }
 
 export default function ProgramPage() {
-  const { memberships } = useManajemenAuth();
-  const mosqueId = (memberships.find((m) => m.role === 'chair') ?? memberships[0])?.mosqueId;
+  const { mosqueId, can } = useActiveMembership();
 
   const [programs, setPrograms] = useState<ProgramItem[]>([]);
   const [funds, setFunds] = useState<Fund[]>([]);
@@ -157,9 +156,11 @@ export default function ProgramPage() {
           <h1 className="text-2xl font-semibold" style={{ color: '#1A1D1A' }}>Program &amp; Anggaran</h1>
           <p style={{ color: '#5B635C' }}>Renovasi, kajian, PHBI, qurban, dan kegiatan lain yang punya anggaran sendiri.</p>
         </div>
-        <Button style={{ background: '#14532D' }} onClick={() => setShowForm((v) => !v)}>
-          {showForm ? 'Tutup' : '+ Tambah program'}
-        </Button>
+        {can('managePrograms') && (
+          <Button style={{ background: '#14532D' }} onClick={() => setShowForm((v) => !v)}>
+            {showForm ? 'Tutup' : '+ Tambah program'}
+          </Button>
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -291,17 +292,19 @@ export default function ProgramPage() {
 
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: '#5B635C' }}>
                   <span>Pos dana: {p.fund.name}{p.picName ? ` · PIC: ${p.picName}` : ''}</span>
-                  <div className="flex items-center gap-2">
-                    <Select value={p.status} onValueChange={(v) => changeStatus(p.id, v as ProgramItem['status'])}>
-                      <SelectTrigger className="h-8 w-36 text-xs"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        {Object.entries(STATUS_LABEL).map(([value, label]) => (
-                          <SelectItem key={value} value={value}>{label}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <Button variant="outline" size="sm" onClick={() => deleteProgram(p.id)}>Hapus</Button>
-                  </div>
+                  {can('managePrograms') && (
+                    <div className="flex items-center gap-2">
+                      <Select value={p.status} onValueChange={(v) => changeStatus(p.id, v as ProgramItem['status'])}>
+                        <SelectTrigger className="h-8 w-36 text-xs"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          {Object.entries(STATUS_LABEL).map(([value, label]) => (
+                            <SelectItem key={value} value={value}>{label}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <Button variant="outline" size="sm" onClick={() => deleteProgram(p.id)}>Hapus</Button>
+                    </div>
+                  )}
                 </div>
               </CardContent>
             </Card>

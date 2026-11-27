@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import { useActiveMembership } from '@/lib/manajemen/auth-context';
 import { formatRupiah } from '@/lib/manajemen/format-client';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -47,6 +48,7 @@ const ACTION_LABEL: Record<string, string> = {
 export default function TransaksiDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const { can } = useActiveMembership();
   const [detail, setDetail] = useState<Detail | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -185,7 +187,7 @@ export default function TransaksiDetailPage() {
         </CardContent>
       </Card>
 
-      {detail.status === 'pending' && (
+      {detail.status === 'pending' && can('approveRejectExpense') && (
         <Card style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
           <CardContent className="space-y-3 pt-6">
             <p className="font-medium" style={{ color: '#1A1D1A' }}>Menunggu persetujuan</p>
@@ -197,6 +199,13 @@ export default function TransaksiDetailPage() {
                 Tolak
               </Button>
             </div>
+          </CardContent>
+        </Card>
+      )}
+      {detail.status === 'pending' && !can('approveRejectExpense') && (
+        <Card style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
+          <CardContent className="pt-6">
+            <p className="text-sm" style={{ color: '#5B635C' }}>Menunggu persetujuan Ketua.</p>
           </CardContent>
         </Card>
       )}
