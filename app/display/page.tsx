@@ -1728,7 +1728,7 @@ export default function DisplayPage() {
       rows.push({
         label: 'Hitung Mundur PHBI',
         value: phbi.name,
-        note: phbi.daysUntil === 0 ? 'Hari Ini' : `${phbi.daysUntil} Hari`,
+        note: phbi.daysUntil === 0 ? 'Hari Ini' : `-${phbi.daysUntil} Hari`,
       });
     }
     return rows;
