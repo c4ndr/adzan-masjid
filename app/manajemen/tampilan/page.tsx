@@ -179,8 +179,8 @@ export default function TampilanTvPage() {
   }, [searchParams]);
 
   async function addDevice() {
-    if (!mosqueId || !deviceName.trim() || !pairCode.trim()) {
-      return toast.error('Kode dari TV dan nama perangkat wajib diisi');
+    if (!mosqueId || !pairCode.trim()) {
+      return toast.error('Kode dari TV wajib diisi');
     }
     setAddingDevice(true);
     try {
@@ -191,7 +191,7 @@ export default function TampilanTvPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Gagal menghubungkan perangkat');
-      toast.success(`TV "${deviceName.trim()}" berhasil terhubung`);
+      toast.success(`TV "${data.device?.name ?? deviceName.trim()}" berhasil terhubung`);
       setDeviceName('');
       setPairCode('');
       load();
@@ -206,6 +206,14 @@ export default function TampilanTvPage() {
     const res = await fetch(`/api/manajemen/display-devices/${id}/revoke`, { method: 'POST' });
     if (!res.ok) return toast.error('Gagal mencabut perangkat');
     toast.success('Perangkat dicabut');
+    load();
+  }
+
+  async function deleteDevice(id: string, name: string) {
+    if (!confirm(`Hapus perangkat "${name}" dari daftar? TV yang masih pakai kode ini akan otomatis minta pasang ulang.`)) return;
+    const res = await fetch(`/api/manajemen/display-devices/${id}`, { method: 'DELETE' });
+    if (!res.ok) return toast.error('Gagal menghapus perangkat');
+    toast.success('Perangkat dihapus');
     load();
   }
 
@@ -399,7 +407,7 @@ export default function TampilanTvPage() {
                   value={pairCode}
                   onChange={(e) => setPairCode(e.target.value.toUpperCase())}
                 />
-                <Input className="flex-1" placeholder="Nama perangkat, mis. TV Ruang Utama" value={deviceName} onChange={(e) => setDeviceName(e.target.value)} />
+                <Input className="flex-1" placeholder="Nama perangkat (opsional), mis. TV Ruang Utama" value={deviceName} onChange={(e) => setDeviceName(e.target.value)} />
                 <Button onClick={addDevice} disabled={addingDevice} style={{ background: '#14532D' }}>
                   {addingDevice ? 'Menghubungkan...' : '+ Hubungkan TV'}
                 </Button>
@@ -420,7 +428,12 @@ export default function TampilanTvPage() {
                   <Badge style={d.revoked ? { background: '#E4E2D9', color: '#5B635C' } : d.online ? { background: '#DCEFE3', color: '#14532D' } : { background: '#FBF0DC', color: '#7A4B00' }}>
                     {d.revoked ? 'Dicabut' : d.online ? 'Online' : 'Offline'}
                   </Badge>
-                  {!d.revoked && <Button variant="outline" size="sm" onClick={() => revokeDevice(d.id)}>Cabut</Button>}
+                  <div className="flex shrink-0 gap-2">
+                    {!d.revoked && <Button variant="outline" size="sm" onClick={() => revokeDevice(d.id)}>Cabut</Button>}
+                    <Button variant="outline" size="sm" onClick={() => deleteDevice(d.id, d.name)} style={{ color: '#9B2C1F' }}>
+                      Hapus
+                    </Button>
+                  </div>
                 </div>
               ))}
               {devices.length === 0 && <p className="text-sm" style={{ color: '#5B635C' }}>Belum ada perangkat TV.</p>}

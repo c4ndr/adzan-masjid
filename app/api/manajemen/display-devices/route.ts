@@ -42,11 +42,13 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json().catch(() => null);
   const mosqueId = BigInt(body?.mosqueId || '0');
-  const name = typeof body?.name === 'string' ? body.name.trim() : '';
+  // Nama perangkat opsional — default "TV" kalau dikosongkan, supaya pemasangan tidak
+  // terhambat cuma gara-gara belum sempat mikirin nama (bisa diganti/dihapus kapan saja).
+  const name = (typeof body?.name === 'string' ? body.name.trim() : '') || 'TV';
   const code = typeof body?.code === 'string' ? body.code.trim().toUpperCase() : '';
 
-  if (!mosqueId || !name || !code) {
-    return NextResponse.json({ error: 'Kode dari TV dan nama perangkat wajib diisi' }, { status: 400 });
+  if (!mosqueId || !code) {
+    return NextResponse.json({ error: 'Kode dari TV wajib diisi' }, { status: 400 });
   }
 
   const guard = await requireAction(user, mosqueId, 'manageTvDisplay');

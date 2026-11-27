@@ -1,6 +1,6 @@
 'use client';
 
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Plus_Jakarta_Sans } from 'next/font/google';
@@ -145,12 +145,19 @@ function NavGroup({
 function Shell({ children }: { children: React.ReactNode }) {
   const { user, memberships, loading, logout } = useManajemenAuth();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const router = useRouter();
   const isPublic = PUBLIC_PATHS.includes(pathname);
 
   useEffect(() => {
-    if (!loading && !user && !isPublic) router.replace('/manajemen/login');
-  }, [loading, user, isPublic, router]);
+    if (loading || user || isPublic) return;
+    // Simpan tujuan awal (termasuk query string, mis. ?pairCode=XXXXXX dari scan QR pairing TV)
+    // supaya tidak hilang lewat redirect login — tanpa ini, scan QR pas belum login akan
+    // kebuang ke dashboard polos setelah masuk, kode paircode-nya hilang begitu saja.
+    const query = searchParams.toString();
+    const next = query ? `${pathname}?${query}` : pathname;
+    router.replace(`/manajemen/login?next=${encodeURIComponent(next)}`);
+  }, [loading, user, isPublic, pathname, searchParams, router]);
 
   if (isPublic) return <>{children}</>;
 

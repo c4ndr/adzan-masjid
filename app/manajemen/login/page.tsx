@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useManajemenAuth } from '@/lib/manajemen/auth-context';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,6 +12,7 @@ import { toast } from 'sonner';
 export default function ManajemenLoginPage() {
   const { login } = useManajemenAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -21,7 +22,10 @@ export default function ManajemenLoginPage() {
     setSubmitting(true);
     try {
       await login(email, password);
-      router.replace('/manajemen/pengurus');
+      // "next" diisi Shell (app/manajemen/layout.tsx) waktu nendang ke sini karena belum login —
+      // dibatasi harus diawali "/manajemen/" supaya tidak bisa dipakai redirect ke situs lain.
+      const next = searchParams.get('next');
+      router.replace(next && next.startsWith('/manajemen/') ? next : '/manajemen/pengurus');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Gagal masuk');
     } finally {
