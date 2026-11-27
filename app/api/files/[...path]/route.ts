@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { readFile, unlink, stat } from 'fs/promises';
+import { readFile, unlink, rm, stat } from 'fs/promises';
 import { createReadStream, ReadStream } from 'fs';
 import path from 'path';
 import { getCurrentUser } from '@/lib/manajemen/session';
+import { UPLOADS_DIR } from '@/lib/uploads-fs';
 
 // Readable.toWeb() lempar ERR_INVALID_STATE (uncaught) kalau klien cancel request
 // di tengah stream (misal video/audio di /display ganti-ganti) — controller ditutup
@@ -31,8 +32,6 @@ function nodeStreamToWeb(nodeStream: ReadStream): ReadableStream<Uint8Array> {
     },
   });
 }
-
-const UPLOADS_DIR = '/home/candra/adzan-masjid-uploads';
 
 const CONTENT_TYPES: Record<string, string> = {
   '.jpg': 'image/jpeg',
@@ -135,7 +134,14 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ p
   }
 
   try {
-    await unlink(resolved);
+    const stats = await stat(resolved);
+    if (stats.isDirectory()) {
+      // Hapus folder berikut seluruh isinya — konfirmasi "yakin + apa isinya" sudah ditanya
+      // di sisi UI (app/manajemen/files) sebelum request ini dikirim.
+      await rm(resolved, { recursive: true, force: true });
+    } else {
+      await unlink(resolved);
+    }
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
