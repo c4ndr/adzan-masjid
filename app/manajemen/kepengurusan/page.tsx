@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { OrgChart } from '@/components/display/org-chart';
 import { toast } from 'sonner';
 
 interface CommitteeItem { id: string; name: string; role: string; level: number; sortOrder: number }
@@ -15,6 +16,8 @@ export default function KepengurusanPage() {
   const mosqueId = (memberships.find((m) => m.role === 'chair') ?? memberships[0])?.mosqueId;
 
   const [committee, setCommittee] = useState<CommitteeItem[]>([]);
+  const [accentColor, setAccentColor] = useState('#22c55e');
+  const [committeeDisplayStyle, setCommitteeDisplayStyle] = useState<'table' | 'chart'>('table');
   const [comName, setComName] = useState('');
   const [comRole, setComRole] = useState('');
   const [comLevel, setComLevel] = useState('0');
@@ -29,6 +32,19 @@ export default function KepengurusanPage() {
   useEffect(() => {
     const t = setTimeout(load, 0);
     return () => clearTimeout(t);
+  }, [mosqueId]);
+
+  // Cuma buat ambil warna aksen & gaya tampilan TV yang sedang aktif, supaya preview bagan di
+  // sini tidak menyesatkan (warna beda / kelihatan padahal TV-nya disetel ke mode tabel).
+  useEffect(() => {
+    if (!mosqueId) return;
+    fetch(`/api/manajemen/display-theme?mosqueId=${mosqueId}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.theme?.accentColor) setAccentColor(d.theme.accentColor);
+        if (d.theme?.committeeDisplayStyle) setCommitteeDisplayStyle(d.theme.committeeDisplayStyle);
+      })
+      .catch(() => {});
   }, [mosqueId]);
 
   async function send(url: string, method: string, body?: unknown) {
@@ -91,6 +107,29 @@ export default function KepengurusanPage() {
           Daftar nama pengurus yang DITAMPILKAN di TV (tabel atau bagan struktur organisasi) — beda dari menu &quot;Pengurus &amp; Akses&quot; yang mengatur siapa boleh login ke panel ini.
         </p>
       </div>
+
+      <Card style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
+        <CardHeader>
+          <CardTitle className="text-base">Preview bagan struktur organisasi</CardTitle>
+          <p className="text-xs" style={{ color: '#5B635C' }}>
+            Begini kira-kira tampilan bagan berdasarkan kolom &quot;Tingkat&quot; di bawah — langsung berubah tiap kali Anda tambah/ubah/hapus pengurus.
+          </p>
+        </CardHeader>
+        <CardContent>
+          <div className="flex min-h-56 items-center justify-center overflow-x-auto rounded-xl p-6" style={{ background: '#101418' }}>
+            {committee.length === 0 ? (
+              <p className="text-sm text-white/50">Tambah pengurus dulu di bawah untuk melihat preview-nya di sini.</p>
+            ) : (
+              <OrgChart items={committee} accentColor={accentColor} />
+            )}
+          </div>
+          {committeeDisplayStyle === 'table' && (
+            <p className="mt-2 text-xs" style={{ color: '#B7832B' }}>
+              Catatan: TV Anda saat ini disetel ke gaya &quot;Tabel&quot; (bukan bagan) — ubah di Tampilan TV → tab Slide → Kepengurusan, kalau mau tampilan bagan ini yang muncul di TV.
+            </p>
+          )}
+        </CardContent>
+      </Card>
 
       <Card style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
         <CardHeader><CardTitle className="text-base">Tambah pengurus</CardTitle></CardHeader>
