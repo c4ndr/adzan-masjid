@@ -1782,31 +1782,42 @@ export default function DisplayPage() {
     return rows;
   }, [tvFeed, phbi, now, settings.fridayBannerEnabled, settings.phbiEnabled]);
 
-  // Tahap 7 PRD bagian 6.10/7: ticker INFO tema "Tema Lengkap" sekarang ikut `ticker_mode`
-  // dari pengaturan Tampilan TV (ganti dari pengumuman+kas Firestore) — hadits sudah punya
-  // tempat sendiri (Kartu Hadits), jadi tidak diulang di sini.
+  // Tahap 7 PRD bagian 6.10/7: ticker INFO tema "Tema Lengkap" ikut `ticker_mode` (saldo/infaq/
+  // teks custom) DITAMBAH Pengumuman (dari Konten Ticker maupun Konten TV, lihat contentByCategory
+  // di atas) kalau kategori itu aktif di "Ticker Info bawah" — supaya Pengumuman tidak lagi ikut
+  // bergilir bareng Hadits/Doa/Niat di Kartu Hadits (bikin keduanya "bertabrakan" di satu tempat),
+  // melainkan tempatnya sendiri di running text paling bawah, terpisah dari Kartu Hadits di atas.
   const themedTickerText = useMemo(() => {
     if (!tvFeed) return '';
     const mode = tvFeed.settings.ticker_mode;
-    if (mode === 'custom') return tvFeed.settings.ticker_custom_text || '';
-    if (mode === 'last_friday_infaq') {
+    let financialText = '';
+    if (mode === 'custom') {
+      financialText = tvFeed.settings.ticker_custom_text || '';
+    } else if (mode === 'last_friday_infaq') {
       const lf = tvFeed.last_friday_infaq;
-      if (!lf) return '';
-      const dateLabel = new Date(lf.date).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
-      return `Infaq Jumat terakhir (${dateLabel}): ${IDR.format(lf.amount)}`;
+      if (lf) {
+        const dateLabel = new Date(lf.date).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+        financialText = `Infaq Jumat terakhir (${dateLabel}): ${IDR.format(lf.amount)}`;
+      }
+    } else {
+      financialText = tvFeed.funds.map((f) => `${f.name}: ${IDR.format(f.balance)}`).join('     •     ');
     }
-    return tvFeed.funds.map((f) => `${f.name}: ${IDR.format(f.balance)}`).join('     •     ');
-  }, [tvFeed]);
+
+    const pengumumanText = activeTickerCategories.includes('pengumuman')
+      ? contentByCategory.pengumuman.map((h) => h.text + (h.source ? ` — ${h.source}` : '')).join('     •     ')
+      : '';
+
+    return [financialText, pengumumanText].filter(Boolean).join('     •     ');
+  }, [tvFeed, activeTickerCategories, contentByCategory]);
   const themedMarqueeDurationSec = Math.max(20, themedTickerText.length * 0.15);
 
   // Kartu Hadits tema "Tema Lengkap" dibuat running text font besar (bukan kutipan statis kecil) —
   // supaya tetap terbaca dari jarak jauh/TV dipasang tinggi. Kontennya digilir PER KATEGORI
-  // (Hadits/Doa/Niat/Pengumuman) biar label kartu selalu sesuai isi yang sedang tampil, bukan
-  // dicampur jadi satu teks panjang dengan label "Hadits" yang bisa salah kalau isinya ternyata Doa.
-  // Pakai contentByCategory yang sama dengan ticker klasik (lihat atas) — dibatasi activeTickerCategories
-  // (mode "Ticker Info bawah") supaya konsisten: pilih 1 kategori/semua/tidak ada berlaku di kedua tempat.
+  // (Hadits/Doa/Niat SAJA — Pengumuman sengaja TIDAK ikut di sini, lihat themedTickerText di
+  // atas) biar label kartu selalu sesuai isi yang sedang tampil, bukan dicampur jadi satu teks
+  // panjang dengan label "Hadits" yang bisa salah kalau isinya ternyata Doa/Pengumuman.
   const nonEmptyHaditsCategories = useMemo(
-    () => activeTickerCategories.filter((c) => contentByCategory[c].length > 0),
+    () => activeTickerCategories.filter((c) => c !== 'pengumuman' && contentByCategory[c].length > 0),
     [activeTickerCategories, contentByCategory]
   );
 

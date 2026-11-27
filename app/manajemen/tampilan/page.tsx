@@ -848,7 +848,9 @@ export default function TampilanTvPage() {
               <div className="space-y-2">
                 <Label>Ticker Info bawah</Label>
                 <p className="text-xs" style={{ color: '#5B635C' }}>
-                  Pilih kategori mana yang tampil bergilir — atau cuma satu kategori saja, atau matikan total.
+                  Pilih kategori mana yang tampil — atau cuma satu kategori saja, atau matikan total. Khusus Tema
+                  Lengkap: Hadits/Doa/Niat tampil di Kartu Hadits (atas), Pengumuman tampil di ticker paling
+                  bawah (terpisah, tidak bercampur).
                 </p>
                 <Select
                   value={theme.tickerInfoMode}
