@@ -115,9 +115,9 @@ interface TvFeed {
     iqomahDelays: { Fajr: number; Dhuhr: number; Asr: number; Maghrib: number; Isha: number };
   };
   // Fase 2 unifikasi: pindahan Firestore settings/display — bentuknya SENGAJA sama dengan
-  // DisplaySettings lama (lib/types.ts), KECUALI qrisImageUrl (lihat mosque.qris_url di atas —
-  // disatukan supaya cuma ada satu gambar QRIS per masjid, bukan dua).
-  theme: Omit<DisplaySettings, 'qrisImageUrl'> | null;
+  // DisplaySettings lama (lib/types.ts). Gambar QRIS sendiri ada di mosque.qris_url di atas
+  // (satu gambar per masjid, dipakai slide QRIS rotasi — lihat lib/manajemen/display.ts).
+  theme: DisplaySettings | null;
   duties: {
     friday_khatib: string | null;
     imam: string | null;
@@ -183,17 +183,12 @@ const DEFAULT_SETTINGS: DisplaySettings = {
   adzanDefaultSoundUrl: '',
   adzanSoundByPrayer: defaultAdzanSoundByPrayer(),
   iqomahBeepUrl: '',
-  qrisEnabled: false,
-  qrisImageUrl: '',
-  qrisLabel: '',
   silentNoticeDurationSec: 90,
   silentNoticeTitle: 'Harap Tenang',
   silentNoticeMessage: 'Sholat akan segera dimulai. Mohon nonaktifkan atau silent HP Anda.',
   kepengurusanEnabled: true,
-  kepengurusanDisplayMode: 'slideshow',
   committeeDisplayStyle: 'table',
   kajianEnabled: true,
-  kajianDisplayMode: 'slideshow',
   kasEnabled: true,
   tickerInfoEnabled: true,
   haditsFullscreenEnabled: true,
@@ -322,30 +317,17 @@ function IqomahFrame({
   );
 }
 
-function PengurusTable({
-  items,
-  accentColor,
-  compact = false,
-}: {
-  items: PengurusMasjid[];
-  accentColor: string;
-  compact?: boolean;
-}) {
+function PengurusTable({ items, accentColor }: { items: PengurusMasjid[]; accentColor: string }) {
   return (
-    <div
-      className={`overflow-hidden rounded-2xl border border-white/15 shadow-xl ${compact ? 'w-[24rem]' : 'w-full max-w-xl'}`}
-    >
-      <div
-        className={`text-center font-semibold text-black ${compact ? 'py-2 text-xl' : 'py-3 text-2xl'}`}
-        style={{ backgroundColor: accentColor }}
-      >
+    <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-white/15 shadow-xl">
+      <div className="py-3 text-center text-2xl font-semibold text-black" style={{ backgroundColor: accentColor }}>
         Kepengurusan Masjid
       </div>
       <div className="bg-black/70">
         {items.map((p, i) => (
           <div
             key={p.id}
-            className={`flex items-center justify-between ${compact ? 'px-4 py-2 text-base' : 'px-6 py-2.5 text-lg'}`}
+            className="flex items-center justify-between px-6 py-2.5 text-lg"
             style={{ backgroundColor: i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'transparent' }}
           >
             <span className="font-medium">{p.name}</span>
@@ -407,36 +389,20 @@ function OrgChart({ items, accentColor }: { items: PengurusMasjid[]; accentColor
   );
 }
 
-function KajianTable({
-  items,
-  accentColor,
-  compact = false,
-}: {
-  items: JadwalKajian[];
-  accentColor: string;
-  compact?: boolean;
-}) {
+function KajianTable({ items, accentColor }: { items: JadwalKajian[]; accentColor: string }) {
   return (
-    <div
-      className={`overflow-hidden rounded-2xl border border-white/15 shadow-xl ${compact ? 'w-[27rem]' : 'w-full max-w-2xl'}`}
-    >
-      <div
-        className={`text-center font-semibold text-black ${compact ? 'py-2 text-xl' : 'py-3 text-2xl'}`}
-        style={{ backgroundColor: accentColor }}
-      >
+    <div className="w-full max-w-2xl overflow-hidden rounded-2xl border border-white/15 shadow-xl">
+      <div className="py-3 text-center text-2xl font-semibold text-black" style={{ backgroundColor: accentColor }}>
         Jadwal Kajian
       </div>
       <div className="bg-black/70">
         {items.map((k, i) => (
           <div
             key={k.id}
-            className={`flex items-center gap-3 ${compact ? 'px-4 py-2 text-base' : 'px-6 py-2.5 text-lg'}`}
+            className="flex items-center gap-3 px-6 py-2.5 text-lg"
             style={{ backgroundColor: i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'transparent' }}
           >
-            <span
-              className={`shrink-0 font-semibold ${compact ? 'w-[4.5rem]' : 'w-20'}`}
-              style={{ color: accentColor }}
-            >
+            <span className="w-20 shrink-0 font-semibold" style={{ color: accentColor }}>
               {k.day}
             </span>
             <span className="min-w-0 flex-1 truncate">
@@ -1405,7 +1371,7 @@ export default function DisplayPage() {
 
   useEffect(() => {
     if (!tvFeed?.theme) return;
-    setSettings({ ...DEFAULT_SETTINGS, ...tvFeed.theme, qrisImageUrl: tvFeed.mosque.qris_url ?? '' });
+    setSettings({ ...DEFAULT_SETTINGS, ...tvFeed.theme });
     setSettingsLoaded(true);
   }, [tvFeed]);
 
@@ -1622,24 +1588,15 @@ export default function DisplayPage() {
 
   const stageItems = useMemo<StageItem[]>(() => {
     const items: StageItem[] = visibleSlides.map((slide) => ({ kind: 'slide', slide }));
-    if (settings.kepengurusanEnabled && pengurus.length > 0 && settings.kepengurusanDisplayMode !== 'fixed') {
+    if (settings.kepengurusanEnabled && pengurus.length > 0) {
       items.push({ kind: 'pengurus' });
     }
-    if (settings.kajianEnabled && kajian.length > 0 && settings.kajianDisplayMode !== 'fixed') {
+    if (settings.kajianEnabled && kajian.length > 0) {
       items.push({ kind: 'kajian' });
     }
     items.push(...tvFeedStageItems);
     return items;
-  }, [
-    visibleSlides,
-    pengurus,
-    kajian,
-    settings.kepengurusanEnabled,
-    settings.kepengurusanDisplayMode,
-    settings.kajianEnabled,
-    settings.kajianDisplayMode,
-    tvFeedStageItems,
-  ]);
+  }, [visibleSlides, pengurus, kajian, settings.kepengurusanEnabled, settings.kajianEnabled, tvFeedStageItems]);
 
   useEffect(() => {
     if (stageItems.length === 0) return;
@@ -2074,18 +2031,12 @@ export default function DisplayPage() {
       )}
 
       <div className="relative z-10 flex flex-1 items-center justify-center overflow-hidden px-8">
-        <div className="absolute left-4 top-4 z-20 flex flex-col items-start gap-3">
-          {settings.layoutStyle === 'card' && settings.phbiEnabled && phbi && phbi.daysUntil >= 0 && (
-            <div className="rounded-xl bg-pink-600/90 px-[2.25rem] py-[1.125rem] text-center text-[2.25rem] text-white shadow-lg">
-              <span className="font-semibold">{phbi.name}</span>
-              <span className="ml-2">{phbi.daysUntil === 0 ? 'Hari Ini' : `-${phbi.daysUntil} Hari`}</span>
-            </div>
-          )}
-
-          {!isThemed && settings.kepengurusanEnabled && settings.kepengurusanDisplayMode === 'fixed' && pengurus.length > 0 && (
-            <PengurusTable items={pengurus} accentColor={settings.accentColor} compact />
-          )}
-        </div>
+        {settings.layoutStyle === 'card' && settings.phbiEnabled && phbi && phbi.daysUntil >= 0 && (
+          <div className="absolute left-4 top-4 z-20 rounded-xl bg-pink-600/90 px-[2.25rem] py-[1.125rem] text-center text-[2.25rem] text-white shadow-lg">
+            <span className="font-semibold">{phbi.name}</span>
+            <span className="ml-2">{phbi.daysUntil === 0 ? 'Hari Ini' : `-${phbi.daysUntil} Hari`}</span>
+          </div>
+        )}
 
         {isPaper ? (
           <PaperStage
@@ -2163,26 +2114,6 @@ export default function DisplayPage() {
             />
           </div>
         )}
-
-        <div className="absolute right-4 top-4 z-20 flex flex-col items-end gap-3">
-          {!isThemed && settings.qrisEnabled && settings.qrisImageUrl && (
-            <div className="rounded-lg bg-black/40 p-3 text-center">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={settings.qrisImageUrl}
-                alt="QRIS Donasi"
-                className="h-[15.3rem] w-[15.3rem] rounded-md bg-white object-contain p-1"
-              />
-              {settings.qrisLabel && (
-                <p className="mt-1 max-w-[15.3rem] text-[1.3rem] text-white/80">{settings.qrisLabel}</p>
-              )}
-            </div>
-          )}
-
-          {!isThemed && settings.kajianEnabled && settings.kajianDisplayMode === 'fixed' && kajian.length > 0 && (
-            <KajianTable items={kajian} accentColor={settings.accentColor} compact />
-          )}
-        </div>
 
         {settings.layoutStyle === 'card' && (
           <BottomBar

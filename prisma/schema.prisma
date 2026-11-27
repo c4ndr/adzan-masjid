@@ -581,20 +581,18 @@ model DisplayTheme {
   adzanDefaultSoundUrl            String?  @map("adzan_default_sound_url")
   adzanSoundByPrayer              Json?    @map("adzan_sound_by_prayer")
   iqomahBeepUrl                   String?  @map("iqomah_beep_url")
-  qrisEnabled                     Boolean  @default(false) @map("qris_enabled")
-  qrisLabel                       String   @default("Scan untuk Donasi") @map("qris_label")
   silentNoticeDurationSec         Int      @default(90) @map("silent_notice_duration_sec")
   silentNoticeTitle               String   @default("Harap Tenang") @map("silent_notice_title")
   // MySQL tidak izinkan DEFAULT literal di kolom TEXT/BLOB — dibatasi VarChar(500) (teks ini
   // memang singkat, satu notice) supaya tetap bisa punya nilai bawaan tanpa perlu backfill manual.
   silentNoticeMessage             String   @default("Sholat akan segera dimulai. Mohon nonaktifkan atau silent HP Anda.") @db.VarChar(500) @map("silent_notice_message")
   kepengurusanEnabled              Boolean  @default(true) @map("kepengurusan_enabled")
-  kepengurusanDisplayMode          String   @default("slideshow") @map("kepengurusan_display_mode")
-  // 'table' (daftar nama+jabatan, tampilan lama) atau 'chart' (bagan struktur berjenjang pakai
-  // MosqueCommittee.level) — cuma berlaku saat kepengurusanDisplayMode 'slideshow' (full-screen).
+  // Kepengurusan & Kajian SELALU tampil lewat rotasi Slide (bukan dipatenkan di pojok layar) —
+  // 27 Nov 2026: mode "fixed" & QRIS kecil pojok dipensiunkan total karena tidak ada tempat di
+  // Tema Lengkap (ThemedStage tidak punya slot buat widget pojok generik ini).
+  // 'table' (daftar nama+jabatan) atau 'chart' (bagan struktur berjenjang pakai MosqueCommittee.level).
   committeeDisplayStyle            String   @default("table") @map("committee_display_style")
   kajianEnabled                   Boolean  @default(true) @map("kajian_enabled")
-  kajianDisplayMode                String   @default("slideshow") @map("kajian_display_mode")
   // Ditinggalkan khusus utk banner kas di layout classic/paper (app/display/page.tsx) yang
   // belum dipindah (Fase 5 nanti pensiunkan /admin/kas & field ini sekaligus).
   kasEnabled                      Boolean  @default(true) @map("kas_enabled")

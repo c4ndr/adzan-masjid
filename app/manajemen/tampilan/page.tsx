@@ -44,16 +44,12 @@ interface ThemeState {
   adzanDefaultSoundUrl: string;
   adzanSoundByPrayer: Record<string, AdzanSound>;
   iqomahBeepUrl: string;
-  qrisEnabled: boolean;
-  qrisLabel: string;
   silentNoticeDurationSec: number;
   silentNoticeTitle: string;
   silentNoticeMessage: string;
   kepengurusanEnabled: boolean;
-  kepengurusanDisplayMode: 'slideshow' | 'fixed';
   committeeDisplayStyle: 'table' | 'chart';
   kajianEnabled: boolean;
-  kajianDisplayMode: 'slideshow' | 'fixed';
   kasEnabled: boolean;
   tickerInfoEnabled: boolean;
   haditsFullscreenEnabled: boolean;
@@ -76,16 +72,12 @@ const DEFAULT_THEME: ThemeState = {
   adzanDefaultSoundUrl: '',
   adzanSoundByPrayer: Object.fromEntries(PRAYER_SOUND_ORDER.map((p) => [p, { mode: 'off', url: '' }])),
   iqomahBeepUrl: '',
-  qrisEnabled: false,
-  qrisLabel: 'Scan untuk Donasi',
   silentNoticeDurationSec: 90,
   silentNoticeTitle: 'Harap Tenang',
   silentNoticeMessage: 'Sholat akan segera dimulai. Mohon nonaktifkan atau silent HP Anda.',
   kepengurusanEnabled: true,
-  kepengurusanDisplayMode: 'slideshow',
   committeeDisplayStyle: 'table',
   kajianEnabled: true,
-  kajianDisplayMode: 'slideshow',
   kasEnabled: true,
   tickerInfoEnabled: true,
   haditsFullscreenEnabled: true,
@@ -790,16 +782,8 @@ export default function TampilanTvPage() {
                   <Label>Tampilkan Kepengurusan Masjid</Label>
                   <Switch checked={theme.kepengurusanEnabled} onCheckedChange={(v) => setTheme({ ...theme, kepengurusanEnabled: v })} />
                 </div>
+                <p className="text-xs" style={{ color: '#5B635C' }}>Ikut bergilir di Slide bersama konten lain.</p>
                 {theme.kepengurusanEnabled && (
-                  <Select value={theme.kepengurusanDisplayMode} onValueChange={(v) => setTheme({ ...theme, kepengurusanDisplayMode: v as 'slideshow' | 'fixed' })}>
-                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="slideshow">Ikut bergilir di Slide</SelectItem>
-                      <SelectItem value="fixed">Patenkan di pojok layar</SelectItem>
-                    </SelectContent>
-                  </Select>
-                )}
-                {theme.kepengurusanEnabled && theme.kepengurusanDisplayMode === 'slideshow' && (
                   <>
                     <Select value={theme.committeeDisplayStyle} onValueChange={(v) => setTheme({ ...theme, committeeDisplayStyle: v as 'table' | 'chart' })}>
                       <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
@@ -821,15 +805,7 @@ export default function TampilanTvPage() {
                   <Label>Tampilkan Jadwal Kajian</Label>
                   <Switch checked={theme.kajianEnabled} onCheckedChange={(v) => setTheme({ ...theme, kajianEnabled: v })} />
                 </div>
-                {theme.kajianEnabled && (
-                  <Select value={theme.kajianDisplayMode} onValueChange={(v) => setTheme({ ...theme, kajianDisplayMode: v as 'slideshow' | 'fixed' })}>
-                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="slideshow">Ikut bergilir di Slide</SelectItem>
-                      <SelectItem value="fixed">Patenkan di pojok layar</SelectItem>
-                    </SelectContent>
-                  </Select>
-                )}
+                <p className="text-xs" style={{ color: '#5B635C' }}>Ikut bergilir di Slide bersama konten lain.</p>
               </div>
             </CardContent>
           </Card>
@@ -871,21 +847,6 @@ export default function TampilanTvPage() {
                   <p className="text-xs" style={{ color: '#5B635C' }}>Kartu Khatib/Muroqi/Muadzin hari ini (khusus hari Jumat).</p>
                 </div>
                 <Switch checked={theme.fridayBannerEnabled} onCheckedChange={(v) => setTheme({ ...theme, fridayBannerEnabled: v })} />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
-            <CardHeader><CardTitle className="text-base">QRIS Kecil di Pojok Layar</CardTitle></CardHeader>
-            <CardContent className="space-y-3">
-              <p className="text-xs" style={{ color: '#5B635C' }}>Gambar QRIS-nya dari Pengaturan Masjid — di sini cuma atur tampil/tidaknya &amp; labelnya.</p>
-              <div className="flex items-center justify-between">
-                <Label>Tampilkan QRIS kecil permanen</Label>
-                <Switch checked={theme.qrisEnabled} onCheckedChange={(v) => setTheme({ ...theme, qrisEnabled: v })} />
-              </div>
-              <div className="space-y-2">
-                <Label>Label di bawah QRIS</Label>
-                <Input value={theme.qrisLabel} onChange={(e) => setTheme({ ...theme, qrisLabel: e.target.value })} />
               </div>
             </CardContent>
           </Card>

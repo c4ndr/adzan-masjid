@@ -41,19 +41,12 @@ export interface DisplaySettings {
   adzanDefaultSoundUrl: string;
   adzanSoundByPrayer: Record<PrayerName, AdzanSoundSetting>;
   iqomahBeepUrl: string;
-  qrisEnabled: boolean;
-  qrisImageUrl: string;
-  qrisLabel: string;
   silentNoticeDurationSec: number;
   silentNoticeTitle: string;
   silentNoticeMessage: string;
   kepengurusanEnabled: boolean;
-  kepengurusanDisplayMode: 'slideshow' | 'fixed';
-  // Cuma berlaku saat kepengurusanDisplayMode 'slideshow' — mode 'fixed' (pojok layar, ruang
-  // sempit) selalu pakai tabel datar berapa pun nilai ini.
   committeeDisplayStyle: 'table' | 'chart';
   kajianEnabled: boolean;
-  kajianDisplayMode: 'slideshow' | 'fixed';
   kasEnabled: boolean;
   tickerInfoEnabled: boolean;
   haditsFullscreenEnabled: boolean;

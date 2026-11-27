@@ -12,16 +12,12 @@ const STRING_FIELDS = [
   'accentColor',
   'themeId',
   'layoutStyle',
-  'qrisLabel',
   'silentNoticeTitle',
   'silentNoticeMessage',
-  'kepengurusanDisplayMode',
   'committeeDisplayStyle',
-  'kajianDisplayMode',
 ] as const;
 const NULLABLE_STRING_FIELDS = ['adzanDefaultSoundUrl', 'iqomahBeepUrl'] as const;
 const BOOL_FIELDS = [
-  'qrisEnabled',
   'kepengurusanEnabled',
   'kajianEnabled',
   'kasEnabled',
