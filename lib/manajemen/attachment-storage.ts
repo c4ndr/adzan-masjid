@@ -3,10 +3,11 @@ import { mkdir, writeFile, readFile } from 'fs/promises';
 import path from 'path';
 import type { AllowedAttachmentType } from '@/lib/manajemen/file-validation';
 
-// Folder TERPISAH dari /home/candra/adzan-masjid-uploads (yang dipakai /api/files, publik
-// untuk media TV/logo/QRIS) — bukti transaksi & dokumen wakaf PRIVAT, tidak pernah diserve
-// langsung lewat path publik mana pun (BR 8.8 "simpan di luar folder publik").
-export const ATTACHMENTS_DIR = '/home/candra/adzan-masjid-attachments';
+// Folder TERPISAH dari UPLOADS_DIR (lib/uploads-fs.ts, dipakai /api/files, publik untuk media
+// TV/logo/QRIS) — bukti transaksi & dokumen wakaf PRIVAT, tidak pernah diserve langsung lewat
+// path publik mana pun (BR 8.8 "simpan di luar folder publik"). Bisa dioverride lewat env
+// ATTACHMENTS_DIR (instalasi di mesin lain) — default tetap path lama.
+export const ATTACHMENTS_DIR = process.env.ATTACHMENTS_DIR || '/home/candra/adzan-masjid-attachments';
 
 const EXT_BY_MIME: Record<AllowedAttachmentType, string> = {
   'image/jpeg': '.jpg',

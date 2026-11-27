@@ -1,6 +1,8 @@
 import path from 'path';
 
-export const UPLOADS_DIR = '/home/candra/adzan-masjid-uploads';
+// Bisa dioverride lewat env UPLOADS_DIR (instalasi di mesin lain, user beda dari "candra") —
+// default tetap path lama supaya deployment yang sudah jalan tidak perlu ubah .env sama sekali.
+export const UPLOADS_DIR = process.env.UPLOADS_DIR || '/home/candra/adzan-masjid-uploads';
 
 // Null kalau relPath (dari user, lewat query/form/URL) mencoba keluar dari UPLOADS_DIR lewat
 // "..", symlink trick, dsb. Beda dari pengecekan file tunggal: folder root ("") sah-sah saja,

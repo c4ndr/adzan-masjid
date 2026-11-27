@@ -6,11 +6,11 @@ import { computeFundBalance } from '@/lib/manajemen/finance';
 import { computeProgramProgress } from '@/lib/manajemen/programs';
 import { fridayReportPeriod, computeReportData } from '@/lib/manajemen/reports';
 import { utcDateOnly } from '@/lib/manajemen/date-utils';
+import { UPLOADS_DIR as DISPLAY_UPLOADS_DIR } from '@/lib/uploads-fs';
 
 // Folder SAMA dengan /api/files (media TV & logo/QRIS adalah pengecualian "boleh publik"
 // dari BR 8.8) — jadi media slide finansial baru ini diserve lewat rute publik yang sudah
 // ada (/api/files/[...path]), tidak perlu URL bertanda tangan seperti bukti transaksi.
-const DISPLAY_UPLOADS_DIR = '/home/candra/adzan-masjid-uploads';
 const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif']);
 const VIDEO_EXT = new Set(['.mp4', '.webm', '.mov']);
 const MEDIA_EXT = new Set([...IMAGE_EXT, ...VIDEO_EXT]);
