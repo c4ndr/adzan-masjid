@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useActiveMembership } from '@/lib/manajemen/auth-context';
+import { Label } from '@/components/ui/label';
 import { formatRupiah } from '@/lib/manajemen/format-client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,6 +24,8 @@ export default function PosDanaPage() {
   const [fundType, setFundType] = useState<'operational' | 'restricted'>('operational');
   const [categoryName, setCategoryName] = useState('');
   const [categoryDirection, setCategoryDirection] = useState<'in' | 'out'>('in');
+  const [deleteFundId, setDeleteFundId] = useState<string | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState('');
 
   function load() {
     if (!mosqueId) return;
@@ -56,6 +59,24 @@ export default function PosDanaPage() {
       body: JSON.stringify({ isActive }),
     });
     if (!res.ok) return toast.error('Gagal mengubah status pos dana');
+    load();
+  }
+
+  // Harus sama persis dengan HARD_DELETE_CONFIRM_PHRASE di lib/manajemen/finance.ts.
+  const DELETE_CONFIRM_PHRASE = 'HAPUS PERMANEN';
+
+  async function hardDeleteFund(id: string) {
+    if (deleteConfirm.trim().toUpperCase() !== DELETE_CONFIRM_PHRASE) return;
+    const res = await fetch(`/api/manajemen/funds/${id}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirm: deleteConfirm.trim() }),
+    });
+    const data = await res.json();
+    if (!res.ok) return toast.error(data.error || 'Gagal menghapus pos dana');
+    toast.success('Pos dana dihapus permanen, termasuk semua transaksi di dalamnya');
+    setDeleteFundId(null);
+    setDeleteConfirm('');
     load();
   }
 
@@ -93,7 +114,9 @@ export default function PosDanaPage() {
       <div>
         <h1 className="text-2xl font-semibold" style={{ color: '#1A1D1A' }}>Pos Dana &amp; Kategori</h1>
         <p style={{ color: '#5B635C' }}>
-          Pos dana/kategori yang sudah dipakai transaksi tidak bisa dihapus, hanya dinonaktifkan.
+          Pos dana/kategori yang sudah dipakai transaksi normalnya cuma dinonaktifkan (tidak
+          dihapus). Ketua punya opsi hapus permanen di bawah tiap pos dana — sekali jalan,
+          ikut menghapus semua transaksi di dalamnya.
         </p>
       </div>
 
@@ -112,14 +135,51 @@ export default function PosDanaPage() {
             <Button onClick={addFund} style={{ background: '#14532D' }}>Tambah</Button>
           </div>
           {funds.map((f) => (
-            <div key={f.id} className="flex items-center justify-between gap-3 rounded-md border p-3" style={{ borderColor: '#E4E2D9' }}>
-              <div>
-                <p style={{ color: '#1A1D1A' }}>{f.name}</p>
-                <p className="text-xs" style={{ color: '#5B635C' }}>
-                  {f.type === 'operational' ? 'Operasional' : 'Terikat'} · Saldo {formatRupiah(f.balance)}
-                </p>
+            <div key={f.id} className="space-y-2 rounded-md border p-3" style={{ borderColor: '#E4E2D9' }}>
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p style={{ color: '#1A1D1A' }}>{f.name}</p>
+                  <p className="text-xs" style={{ color: '#5B635C' }}>
+                    {f.type === 'operational' ? 'Operasional' : 'Terikat'} · Saldo {formatRupiah(f.balance)}
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <Switch checked={f.isActive} onCheckedChange={(v) => toggleFund(f.id, v)} />
+                  {can('hardDeleteFund') && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      style={{ color: '#9B2C1F' }}
+                      onClick={() => {
+                        setDeleteFundId(deleteFundId === f.id ? null : f.id);
+                        setDeleteConfirm('');
+                      }}
+                    >
+                      Hapus Permanen
+                    </Button>
+                  )}
+                </div>
               </div>
-              <Switch checked={f.isActive} onCheckedChange={(v) => toggleFund(f.id, v)} />
+              {deleteFundId === f.id && (
+                <div className="space-y-2 rounded-md p-3" style={{ background: '#FBE4E1' }}>
+                  <p className="text-sm" style={{ color: '#9B2C1F' }}>
+                    Menghapus pos dana ini SELAMANYA, termasuk semua transaksi di dalamnya — tidak
+                    bisa dibatalkan. Ketik <strong>{DELETE_CONFIRM_PHRASE}</strong> untuk mengaktifkan tombol.
+                  </p>
+                  <Label className="sr-only">Konfirmasi hapus</Label>
+                  <Input value={deleteConfirm} onChange={(e) => setDeleteConfirm(e.target.value)} placeholder={DELETE_CONFIRM_PHRASE} />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    style={{ color: '#9B2C1F', borderColor: '#9B2C1F' }}
+                    disabled={deleteConfirm.trim().toUpperCase() !== DELETE_CONFIRM_PHRASE}
+                    onClick={() => hardDeleteFund(f.id)}
+                  >
+                    Hapus Pos Dana Ini Permanen
+                  </Button>
+                </div>
+              )}
             </div>
           ))}
         </CardContent>

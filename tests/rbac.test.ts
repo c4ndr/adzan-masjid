@@ -9,6 +9,8 @@ const ALL_ACTIONS: ManagementAction[] = [
   'recordExpense',
   'approveRejectExpense',
   'correctTransaction',
+  'hardDeleteTransaction',
+  'hardDeleteFund',
   'transferBetweenFunds',
   'manageFundsCategories',
   'managePrograms',
@@ -58,5 +60,14 @@ describe('RBAC — PRD Tahap 1', () => {
     expect(roleCan('secretary', 'approveRejectExpense')).toBe(false);
     expect(roleCan('secretary', 'recordIncome')).toBe(false);
     expect(roleCan('secretary', 'recordExpense')).toBe(true);
+  });
+
+  it('Hapus permanen (di luar BR-09/BR-12) cuma boleh Ketua', () => {
+    expect(roleCan('chair', 'hardDeleteTransaction')).toBe(true);
+    expect(roleCan('chair', 'hardDeleteFund')).toBe(true);
+    for (const role of ['treasurer', 'secretary', 'tv_operator', 'viewer'] as const) {
+      expect(roleCan(role, 'hardDeleteTransaction'), `${role} seharusnya tidak bisa hapus permanen transaksi`).toBe(false);
+      expect(roleCan(role, 'hardDeleteFund'), `${role} seharusnya tidak bisa hapus permanen pos dana`).toBe(false);
+    }
   });
 });

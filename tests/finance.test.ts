@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterAll } from 'vitest';
 import { prisma, resetDb } from './db-helpers';
-import { makeMosque, makeUser, makeMember, seedFundsAndCategories } from './finance-helpers';
+import { makeMosque, makeUser, makeMember, seedFundsAndCategories, makeProgram } from './finance-helpers';
 import {
   recordTransaction,
   approveTransaction,
@@ -10,6 +10,9 @@ import {
   computeFundBalance,
   publicDonorName,
   validateTrxDate,
+  hardDeleteTransaction,
+  hardDeleteFund,
+  HARD_DELETE_CONFIRM_PHRASE,
 } from '@/lib/manajemen/finance';
 
 beforeEach(resetDb);
@@ -378,7 +381,7 @@ describe('BR-10 & BR-11: transfer antar pos', () => {
   });
 });
 
-describe('BR-12: pos dana/kategori tidak dihapus — tidak ada fungsi delete yang disediakan', () => {
+describe('BR-12: pos dana/kategori normalnya tidak dihapus, cuma dinonaktifkan', () => {
   it('pos dana nonaktif tidak bisa dipakai transaksi baru', async () => {
     const mosque = await makeMosque();
     const user = await makeUser('a@test.local');
@@ -391,6 +394,108 @@ describe('BR-12: pos dana/kategori tidak dihapus — tidak ada fungsi delete yan
       amount: BigInt(10_000), trxDate: new Date(), description: 'x', createdBy: user.id, creatorRole: 'chair',
     });
     expect(result.ok).toBe(false);
+  });
+});
+
+// Di luar BR-09/BR-12 PRD — hapus permanen ditambah atas permintaan eksplisit pemilik
+// (lihat komentar hardDeleteTransaction/hardDeleteFund di lib/manajemen/finance.ts).
+describe('Hapus permanen (override pemilik di luar BR-09/BR-12)', () => {
+  it('menolak tanpa frasa konfirmasi yang tepat', async () => {
+    const mosque = await makeMosque();
+    const chair = await makeUser('ketua@test.local');
+    await makeMember(mosque.id, chair.id, 'chair');
+    const { kasUmum, infaq } = await seedFundsAndCategories(mosque.id);
+    const tx = await recordTransaction({
+      mosqueId: mosque.id, fundId: kasUmum.id, categoryId: infaq.id, direction: 'in',
+      amount: BigInt(100_000), trxDate: new Date(), description: 'x', createdBy: chair.id, creatorRole: 'chair',
+    });
+    if (!tx.ok) throw new Error('setup gagal');
+
+    const result = await hardDeleteTransaction(tx.transaction.id, chair.id, 'salah ketik');
+    expect(result.ok).toBe(false);
+    expect(await prisma.transaction.findUnique({ where: { id: tx.transaction.id } })).not.toBeNull();
+  });
+
+  it('menghapus transaksi approved permanen & saldo ikut berubah', async () => {
+    const mosque = await makeMosque();
+    const chair = await makeUser('ketua@test.local');
+    await makeMember(mosque.id, chair.id, 'chair');
+    const { kasUmum, infaq } = await seedFundsAndCategories(mosque.id);
+    const tx = await recordTransaction({
+      mosqueId: mosque.id, fundId: kasUmum.id, categoryId: infaq.id, direction: 'in',
+      amount: BigInt(2_000_000), trxDate: new Date(), description: 'coba', createdBy: chair.id, creatorRole: 'chair',
+    });
+    if (!tx.ok) throw new Error('setup gagal');
+    expect(await computeFundBalance(kasUmum.id)).toBe(BigInt(2_000_000));
+
+    const result = await hardDeleteTransaction(tx.transaction.id, chair.id, HARD_DELETE_CONFIRM_PHRASE);
+    expect(result.ok).toBe(true);
+    expect(await computeFundBalance(kasUmum.id)).toBe(BigInt(0));
+    expect(await prisma.transaction.findUnique({ where: { id: tx.transaction.id } })).toBeNull();
+
+    const log = await prisma.auditLog.findFirst({ where: { action: 'transaction.hard_deleted', entityId: tx.transaction.id.toString() } });
+    expect(log).not.toBeNull();
+  });
+
+  it('menghapus satu kaki transfer ikut menghapus pasangannya', async () => {
+    const mosque = await makeMosque();
+    const chair = await makeUser('ketua@test.local');
+    await makeMember(mosque.id, chair.id, 'chair');
+    const { kasUmum, infaq } = await seedFundsAndCategories(mosque.id);
+    const keduaFund = await prisma.fund.create({ data: { mosqueId: mosque.id, name: 'Kas Umum 2', type: 'operational' } });
+    await recordTransaction({
+      mosqueId: mosque.id, fundId: kasUmum.id, categoryId: infaq.id, direction: 'in',
+      amount: BigInt(500_000), trxDate: new Date(), description: 'modal', createdBy: chair.id, creatorRole: 'chair',
+    });
+    const transfer = await transferBetweenFunds({
+      mosqueId: mosque.id, fromFundId: kasUmum.id, toFundId: keduaFund.id, amount: BigInt(200_000),
+      trxDate: new Date(), description: 'pindah kas', actorUserId: chair.id, actorRole: 'chair',
+    });
+    if (!transfer.ok) throw new Error('setup gagal');
+
+    const result = await hardDeleteTransaction(transfer.transaction.id, chair.id, HARD_DELETE_CONFIRM_PHRASE);
+    expect(result.ok).toBe(true);
+    const legs = await prisma.transaction.findMany({ where: { mosqueId: mosque.id, category: { name: 'Transfer antar pos' } } });
+    expect(legs).toHaveLength(0);
+  });
+
+  it('menghapus transaksi koreksi saja mengembalikan transaksi asal jadi bisa dikoreksi lagi', async () => {
+    const mosque = await makeMosque();
+    const chair = await makeUser('ketua@test.local');
+    await makeMember(mosque.id, chair.id, 'chair');
+    const { kasUmum, infaq } = await seedFundsAndCategories(mosque.id);
+    const original = await recordTransaction({
+      mosqueId: mosque.id, fundId: kasUmum.id, categoryId: infaq.id, direction: 'in',
+      amount: BigInt(100_000), trxDate: new Date(), description: 'x', createdBy: chair.id, creatorRole: 'chair',
+    });
+    if (!original.ok) throw new Error('setup gagal');
+    const correction = await correctTransaction(original.transaction.id, chair.id, 'alasan yang cukup panjang');
+    if (!correction.ok) throw new Error('setup gagal');
+
+    const result = await hardDeleteTransaction(correction.transaction.id, chair.id, HARD_DELETE_CONFIRM_PHRASE);
+    expect(result.ok).toBe(true);
+
+    const originalRow = await prisma.transaction.findUnique({ where: { id: original.transaction.id } });
+    expect(originalRow?.isCorrected).toBe(false);
+    expect(await correctTransaction(original.transaction.id, chair.id, 'koreksi ulang sekarang boleh')).toMatchObject({ ok: true });
+  });
+
+  it('menghapus pos dana permanen ikut menghapus semua transaksi & program di dalamnya', async () => {
+    const mosque = await makeMosque();
+    const chair = await makeUser('ketua@test.local');
+    await makeMember(mosque.id, chair.id, 'chair');
+    const { kasUmum, infaq } = await seedFundsAndCategories(mosque.id);
+    await recordTransaction({
+      mosqueId: mosque.id, fundId: kasUmum.id, categoryId: infaq.id, direction: 'in',
+      amount: BigInt(300_000), trxDate: new Date(), description: 'x', createdBy: chair.id, creatorRole: 'chair',
+    });
+    const program = await makeProgram(mosque.id, kasUmum.id, 1_000_000);
+
+    const result = await hardDeleteFund(kasUmum.id, chair.id, HARD_DELETE_CONFIRM_PHRASE);
+    expect(result.ok).toBe(true);
+    expect(await prisma.fund.findUnique({ where: { id: kasUmum.id } })).toBeNull();
+    expect(await prisma.transaction.count({ where: { fundId: kasUmum.id } })).toBe(0);
+    expect(await prisma.program.findUnique({ where: { id: program.id } })).toBeNull();
   });
 });
 

@@ -1,5 +1,5 @@
 import { randomBytes } from 'crypto';
-import { mkdir, writeFile, readFile } from 'fs/promises';
+import { mkdir, writeFile, readFile, unlink } from 'fs/promises';
 import path from 'path';
 import type { AllowedAttachmentType } from '@/lib/manajemen/file-validation';
 
@@ -33,4 +33,14 @@ export async function readAttachment(filePath: string): Promise<Buffer> {
     throw new Error('Path lampiran tidak valid');
   }
   return readFile(resolved);
+}
+
+// Dipakai saat transaksi/pos dana dihapus permanen — file fisiknya ikut dibuang. Baris DB
+// (sumber kebenaran status hapus) selalu dihapus duluan di satu transaksi DB; ini dipanggil
+// SETELAH itu commit, jadi kalaupun unlink gagal (file sudah hilang dll) tidak membatalkan
+// penghapusan datanya, cukup diabaikan.
+export async function deleteAttachment(filePath: string): Promise<void> {
+  const resolved = path.resolve(filePath);
+  if (!resolved.startsWith(ATTACHMENTS_DIR + path.sep)) return;
+  await unlink(resolved).catch(() => {});
 }

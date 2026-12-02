@@ -10,6 +10,8 @@ export type ManagementAction =
   | 'recordExpense'
   | 'approveRejectExpense'
   | 'correctTransaction'
+  | 'hardDeleteTransaction'
+  | 'hardDeleteFund'
   | 'transferBetweenFunds'
   | 'manageFundsCategories'
   | 'managePrograms'
@@ -28,6 +30,12 @@ const ROLE_ACTIONS: Record<ManagementAction, MemberRole[]> = {
   recordExpense: ['chair', 'treasurer', 'secretary'],
   approveRejectExpense: ['chair'],
   correctTransaction: ['chair', 'treasurer'],
+  // Di luar PRD (BR-09/BR-12 aslinya tidak izinkan hapus permanen sama sekali) — ditambah
+  // atas permintaan eksplisit pemilik, sengaja dibatasi Ketua saja + wajib ketik frasa
+  // konfirmasi (lihat CONFIRM_PHRASE di lib/manajemen/finance.ts) karena melewati semua
+  // perlindungan ledger beraudit yang ada.
+  hardDeleteTransaction: ['chair'],
+  hardDeleteFund: ['chair'],
   transferBetweenFunds: ['chair', 'treasurer'],
   manageFundsCategories: ['chair', 'treasurer'],
   managePrograms: ['chair', 'treasurer', 'secretary'],

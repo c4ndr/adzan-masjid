@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useActiveMembership } from '@/lib/manajemen/auth-context';
 import { formatRupiah } from '@/lib/manajemen/format-client';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent } from '@/components/ui/card';
@@ -54,6 +55,7 @@ export default function TransaksiDetailPage() {
   const [loading, setLoading] = useState(true);
   const [rejectReason, setRejectReason] = useState('');
   const [correctReason, setCorrectReason] = useState('');
+  const [deleteConfirm, setDeleteConfirm] = useState('');
   const [busy, setBusy] = useState(false);
 
   function load() {
@@ -124,6 +126,30 @@ export default function TransaksiDetailPage() {
       router.push(`/manajemen/keuangan/${data.transaction.id}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Gagal membuat koreksi');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Harus sama persis dengan HARD_DELETE_CONFIRM_PHRASE di lib/manajemen/finance.ts —
+  // server yang memutuskan (ini cuma supaya tombol tidak aktif sebelum diketik benar).
+  const DELETE_CONFIRM_PHRASE = 'HAPUS PERMANEN';
+
+  async function hardDelete() {
+    if (deleteConfirm.trim().toUpperCase() !== DELETE_CONFIRM_PHRASE) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/manajemen/transactions/${id}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: deleteConfirm.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      toast.success('Transaksi dihapus permanen');
+      router.push('/manajemen/keuangan');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal menghapus');
     } finally {
       setBusy(false);
     }
@@ -216,6 +242,32 @@ export default function TransaksiDetailPage() {
             <Label>Koreksi transaksi (alasan min. 10 karakter)</Label>
             <Textarea value={correctReason} onChange={(e) => setCorrectReason(e.target.value)} rows={2} />
             <Button onClick={correct} disabled={busy} variant="outline">Buat Koreksi</Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {can('hardDeleteTransaction') && (
+        <Card style={{ borderColor: '#F3B9B2', borderRadius: 16 }}>
+          <CardContent className="space-y-2 pt-6">
+            <p className="font-medium" style={{ color: '#9B2C1F' }}>Hapus permanen</p>
+            <p className="text-sm" style={{ color: '#5B635C' }}>
+              Menghapus baris ini (serta pasangan transfer/koreksinya bila ada) dari database untuk
+              selamanya — bukan koreksi, tidak bisa dibatalkan. Salinan datanya tetap tersimpan di
+              riwayat audit sebagai satu-satunya jejak yang tersisa. Ketik <strong>{DELETE_CONFIRM_PHRASE}</strong> untuk mengaktifkan tombol.
+            </p>
+            <Input
+              value={deleteConfirm}
+              onChange={(e) => setDeleteConfirm(e.target.value)}
+              placeholder={DELETE_CONFIRM_PHRASE}
+            />
+            <Button
+              onClick={hardDelete}
+              disabled={busy || deleteConfirm.trim().toUpperCase() !== DELETE_CONFIRM_PHRASE}
+              variant="outline"
+              style={{ color: '#9B2C1F', borderColor: '#9B2C1F' }}
+            >
+              Hapus Permanen
+            </Button>
           </CardContent>
         </Card>
       )}

@@ -1,8 +1,9 @@
 import { randomUUID } from 'crypto';
 import { prisma } from '@/lib/db';
 import { writeAuditLog } from '@/lib/manajemen/audit';
+import { deleteAttachment } from '@/lib/manajemen/attachment-storage';
 import { utcDateOnly } from '@/lib/manajemen/date-utils';
-import type { MemberRole, TxDirection } from '@prisma/client';
+import type { MemberRole, Transaction, TxDirection } from '@prisma/client';
 
 // "Hari ini" buat kolom DATE (trxDate) — pakai getter lokal buat nentuin tanggal kalendernya,
 // baru di-anchor ke UTC (lihat date-utils.ts) supaya aman dibandingkan/disimpan ke MySQL.
@@ -343,6 +344,204 @@ export async function correctTransaction(
   });
 
   return { ok: true, transaction: { id: correction.id, status: 'approved' } };
+}
+
+export type DeleteResult = { ok: true; deletedIds: string[] } | { ok: false; error: string };
+
+// Frasa konfirmasi wajib untuk hapus permanen — di luar BR manapun di PRD, ditambah atas
+// permintaan eksplisit pemilik. Dicek di sini (bukan cuma di UI) supaya endpoint API tidak
+// bisa dipanggil langsung tanpa konfirmasi sadar, meski lewat alat lain.
+export const HARD_DELETE_CONFIRM_PHRASE = 'HAPUS PERMANEN';
+
+function snapshotTransaction(t: Transaction) {
+  return {
+    id: t.id.toString(),
+    fundId: t.fundId.toString(),
+    categoryId: t.categoryId.toString(),
+    programId: t.programId?.toString() ?? null,
+    direction: t.direction,
+    amount: t.amount.toString(),
+    trxDate: t.trxDate.toISOString().slice(0, 10),
+    description: t.description,
+    donorName: t.donorName,
+    status: t.status,
+    correctionOfId: t.correctionOfId?.toString() ?? null,
+    transferGroupId: t.transferGroupId,
+    isCorrected: t.isCorrected,
+  };
+}
+
+// Mengumpulkan "satu paket" transaksi yang harus dihapus bersamaan supaya tidak menyisakan
+// baris yatim: pasangan transfer (out+in, transferGroupId sama — lihat approveTransaction)
+// dan transaksi koreksi anaknya (correctionOfId mengarah ke transaksi ini). TIDAK menarik ke
+// arah induk koreksi (correctionOfId transaksi ini sendiri) — itu ditangani terpisah supaya
+// menghapus satu koreksi tidak otomatis ikut menghapus transaksi aslinya.
+async function collectTransactionDeletionBatch(startId: bigint): Promise<Transaction[]> {
+  const batch = new Map<string, Transaction>();
+  const queue: bigint[] = [startId];
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    if (batch.has(id.toString())) continue;
+    const t = await prisma.transaction.findUnique({ where: { id } });
+    if (!t) continue;
+    batch.set(t.id.toString(), t);
+
+    if (t.transferGroupId) {
+      const siblings = await prisma.transaction.findMany({ where: { transferGroupId: t.transferGroupId } });
+      for (const s of siblings) if (!batch.has(s.id.toString())) queue.push(s.id);
+    }
+    const child = await prisma.transaction.findFirst({ where: { correctionOfId: t.id } });
+    if (child && !batch.has(child.id.toString())) queue.push(child.id);
+  }
+  return [...batch.values()];
+}
+
+// Di luar BR-09 PRD (transaksi approved cuma bisa dikoreksi, tidak dihapus) — hapus permanen
+// ditambah atas permintaan eksplisit pemilik, sengaja dibatasi peran Ketua (lihat rbac.ts
+// `hardDeleteTransaction`) + wajib frasa konfirmasi, dan SELALU menyimpan salinan lengkap ke
+// audit log sebelum baris itu sendiri hilang — satu-satunya jejak yang tersisa setelahnya.
+export async function hardDeleteTransaction(
+  transactionId: bigint,
+  actorUserId: bigint,
+  confirmText: string,
+  ipAddress?: string | null
+): Promise<DeleteResult> {
+  if (confirmText.trim().toUpperCase() !== HARD_DELETE_CONFIRM_PHRASE) {
+    return { ok: false, error: `Ketik "${HARD_DELETE_CONFIRM_PHRASE}" untuk konfirmasi` };
+  }
+
+  const target = await prisma.transaction.findUnique({ where: { id: transactionId } });
+  if (!target) return { ok: false, error: 'Transaksi tidak ditemukan' };
+
+  const batch = await collectTransactionDeletionBatch(transactionId);
+  const batchIds = batch.map((t) => t.id);
+
+  const attachments = await prisma.transactionAttachment.findMany({ where: { transactionId: { in: batchIds } } });
+
+  // Induk koreksi yang TIDAK ikut terhapus (koreksinya sendiri yang dihapus) — isCorrected
+  // direset supaya transaksi itu bisa dikoreksi lagi kalau perlu.
+  const parentIdsOutsideBatch = [
+    ...new Set(
+      batch
+        .map((t) => t.correctionOfId)
+        .filter((id): id is bigint => id !== null && !batchIds.some((b) => b === id))
+        .map((id) => id.toString())
+    ),
+  ].map((s) => BigInt(s));
+
+  const ops = [
+    attachments.length
+      ? prisma.transactionAttachment.deleteMany({ where: { id: { in: attachments.map((a) => a.id) } } })
+      : null,
+    // Baris koreksi (correctionOfId terisi) dihapus duluan — FK unik correctionOfId menolak
+    // hapus induknya selama anak koreksinya masih ada.
+    prisma.transaction.deleteMany({ where: { id: { in: batchIds }, correctionOfId: { not: null } } }),
+    prisma.transaction.deleteMany({ where: { id: { in: batchIds } } }),
+    parentIdsOutsideBatch.length
+      ? prisma.transaction.updateMany({ where: { id: { in: parentIdsOutsideBatch } }, data: { isCorrected: false } })
+      : null,
+  ].filter((op): op is NonNullable<typeof op> => op !== null);
+
+  await prisma.$transaction(ops);
+
+  for (const a of attachments) await deleteAttachment(a.filePath);
+
+  await writeAuditLog({
+    mosqueId: target.mosqueId,
+    userId: actorUserId,
+    action: 'transaction.hard_deleted',
+    entityType: 'transaction',
+    entityId: target.id.toString(),
+    before: { deletedTransactions: batch.map(snapshotTransaction) },
+    ipAddress,
+  });
+
+  return { ok: true, deletedIds: batchIds.map((id) => id.toString()) };
+}
+
+// Di luar BR-12 PRD (pos dana yang sudah dipakai transaksi TIDAK PERNAH dihapus) — sama
+// seperti hardDeleteTransaction, ditambah atas permintaan eksplisit pemilik. Ikut menghapus
+// SEMUA transaksi pos dana ini (plus pasangan transfer & koreksinya) dan melepas tag
+// program/slide TV yang menunjuk ke situ (bukan menghapus data fund/program lain yang tidak
+// terkait) supaya tidak ada FK yatim.
+export async function hardDeleteFund(
+  fundId: bigint,
+  actorUserId: bigint,
+  confirmText: string,
+  ipAddress?: string | null
+): Promise<DeleteResult> {
+  if (confirmText.trim().toUpperCase() !== HARD_DELETE_CONFIRM_PHRASE) {
+    return { ok: false, error: `Ketik "${HARD_DELETE_CONFIRM_PHRASE}" untuk konfirmasi` };
+  }
+
+  const fund = await prisma.fund.findUnique({ where: { id: fundId } });
+  if (!fund) return { ok: false, error: 'Pos dana tidak ditemukan' };
+
+  const ownTransactions = await prisma.transaction.findMany({ where: { fundId } });
+  const batchMap = new Map<string, Transaction>();
+  for (const t of ownTransactions) {
+    for (const bt of await collectTransactionDeletionBatch(t.id)) batchMap.set(bt.id.toString(), bt);
+  }
+  const batch = [...batchMap.values()];
+  const batchIds = batch.map((t) => t.id);
+
+  const programs = await prisma.program.findMany({ where: { fundId } });
+  const programIds = programs.map((p) => p.id);
+
+  const attachments = batchIds.length
+    ? await prisma.transactionAttachment.findMany({ where: { transactionId: { in: batchIds } } })
+    : [];
+
+  const parentIdsOutsideBatch = [
+    ...new Set(
+      batch
+        .map((t) => t.correctionOfId)
+        .filter((id): id is bigint => id !== null && !batchIds.some((b) => b === id))
+        .map((id) => id.toString())
+    ),
+  ].map((s) => BigInt(s));
+
+  const ops = [
+    programIds.length
+      ? prisma.transaction.updateMany({ where: { programId: { in: programIds } }, data: { programId: null } })
+      : null,
+    programIds.length
+      ? prisma.displaySlide.updateMany({ where: { programId: { in: programIds } }, data: { programId: null } })
+      : null,
+    prisma.reportLink.deleteMany({ where: { fundId } }),
+    attachments.length
+      ? prisma.transactionAttachment.deleteMany({ where: { id: { in: attachments.map((a) => a.id) } } })
+      : null,
+    batchIds.length
+      ? prisma.transaction.deleteMany({ where: { id: { in: batchIds }, correctionOfId: { not: null } } })
+      : null,
+    batchIds.length ? prisma.transaction.deleteMany({ where: { id: { in: batchIds } } }) : null,
+    parentIdsOutsideBatch.length
+      ? prisma.transaction.updateMany({ where: { id: { in: parentIdsOutsideBatch } }, data: { isCorrected: false } })
+      : null,
+    programIds.length ? prisma.program.deleteMany({ where: { id: { in: programIds } } }) : null,
+    prisma.fund.delete({ where: { id: fundId } }),
+  ].filter((op): op is NonNullable<typeof op> => op !== null);
+
+  await prisma.$transaction(ops);
+
+  for (const a of attachments) await deleteAttachment(a.filePath);
+
+  await writeAuditLog({
+    mosqueId: fund.mosqueId,
+    userId: actorUserId,
+    action: 'fund.hard_deleted',
+    entityType: 'fund',
+    entityId: fund.id.toString(),
+    before: {
+      fund: { name: fund.name, type: fund.type },
+      deletedTransactions: batch.map(snapshotTransaction),
+      deletedPrograms: programs.map((p) => ({ id: p.id.toString(), name: p.name })),
+    },
+    ipAddress,
+  });
+
+  return { ok: true, deletedIds: [fundId.toString(), ...batchIds.map((id) => id.toString())] };
 }
 
 export interface TransferInput {
