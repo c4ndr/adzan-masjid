@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { validateAttachmentFile, sniffFileType } from '@/lib/manajemen/file-validation';
 import { signAttachmentAccess, verifyAttachmentAccess } from '@/lib/manajemen/signed-url';
-import { saveDisplayMedia } from '@/lib/manajemen/display';
+import { saveDisplayMedia, resolveExistingMedia } from '@/lib/manajemen/display';
 
 describe('Upload bukti transaksi: validasi dari ISI file, bukan nama/ekstensi', () => {
   it('file .php yang pura-pura .jpg (byte-nya bukan gambar) ditolak', () => {
@@ -56,6 +56,19 @@ describe('BR 8.8: media slide Tampilan TV dibatasi ukuran (20 MB gambar / 200 MB
     Object.defineProperty(file, 'size', { value: 201 * 1024 * 1024 });
     const result = await saveDisplayMedia(file);
     expect(result).toEqual({ error: 'Ukuran file maksimal 200 MB' });
+  });
+
+  // Regresi 2 Des 2026: file ".jfif" (umum dari screenshot/kamera) lolos galeri FilePicker
+  // (app/api/files pakai daftar ekstensi lebih luas) tapi ditolak lagi di sini begitu dipilih
+  // jadi slide -- daftar ekstensi di dua tempat itu sempat tidak sinkron. Error "tidak
+  // ditemukan" (bukan "tipe tidak didukung") di bawah membuktikan validasi TIPE-nya sudah
+  // lolos; file-nya sendiri sengaja tidak dibuat sungguhan (tidak boleh nulis ke folder
+  // upload produksi dari unit test).
+  it('ekstensi .jfif/.heic/.avif/.bmp tidak lagi ditolak sebagai "tipe tidak didukung"', async () => {
+    for (const name of ['foto.jfif', 'foto.heic', 'foto.avif', 'foto.bmp']) {
+      const result = await resolveExistingMedia(`tidak-ada-${name}`);
+      expect(result).toEqual({ error: 'File tidak ditemukan di folder upload.' });
+    }
   });
 });
 

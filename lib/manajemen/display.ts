@@ -11,7 +11,11 @@ import { UPLOADS_DIR as DISPLAY_UPLOADS_DIR } from '@/lib/uploads-fs';
 // Folder SAMA dengan /api/files (media TV & logo/QRIS adalah pengecualian "boleh publik"
 // dari BR 8.8) — jadi media slide finansial baru ini diserve lewat rute publik yang sudah
 // ada (/api/files/[...path]), tidak perlu URL bertanda tangan seperti bukti transaksi.
-const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif']);
+// Disamakan dengan IMAGE_EXT di app/api/files/route.ts (2 Des 2026) -- sebelumnya daftar di
+// sini lebih sempit, jadi foto yang SUDAH muncul di galeri FilePicker (lolos validasi
+// route.ts) ternyata ditolak lagi di sini begitu dipilih jadi slide ("Tipe file tidak
+// didukung") -- ketahuan lewat file nyata "Masjid.raudhatul.ullum.jfif" yang gagal ditambah.
+const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.jfif', '.png', '.webp', '.gif', '.avif', '.bmp', '.heic', '.heif']);
 const VIDEO_EXT = new Set(['.mp4', '.webm', '.mov']);
 const MEDIA_EXT = new Set([...IMAGE_EXT, ...VIDEO_EXT]);
 // BR 8.8: batas ukuran upload (sebelumnya cuma dicek ekstensi, tanpa batas ukuran sama
