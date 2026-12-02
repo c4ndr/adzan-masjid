@@ -171,6 +171,8 @@ const SLIDE_DISPLAY_SEC = 12;
 const PENGURUS_DISPLAY_SEC = 15;
 const KAJIAN_DISPLAY_SEC = 15;
 const VIDEO_MAX_DISPLAY_SEC = 180;
+// Lama MINIMAL tiap kategori Kartu Hadits tampil — durasi SEBENARNYA dihitung dari panjang
+// teksnya (lihat hadisTickerDurationSec), floor ini cuma jaga-jaga kalau isinya pendek sekali.
 const HADITS_CATEGORY_DISPLAY_SEC = 20;
 const SPLASH_MAX_WAIT_MS = 8000;
 const OFFLINE_RETRY_INTERVAL_MS = 15 * 60 * 1000;
@@ -1846,15 +1848,6 @@ export default function DisplayPage() {
     [activeTickerCategories, contentByCategory]
   );
 
-  useEffect(() => {
-    if (nonEmptyHaditsCategories.length <= 1) return;
-    const id = setInterval(
-      () => setHaditsCategoryIndex((i) => i + 1),
-      HADITS_CATEGORY_DISPLAY_SEC * 1000
-    );
-    return () => clearInterval(id);
-  }, [nonEmptyHaditsCategories.length]);
-
   const activeHaditsCategory: ContentCategory =
     nonEmptyHaditsCategories.length > 0
       ? nonEmptyHaditsCategories[haditsCategoryIndex % nonEmptyHaditsCategories.length]
@@ -1870,7 +1863,22 @@ export default function DisplayPage() {
         : '',
     [nonEmptyHaditsCategories, contentByCategory, activeHaditsCategory]
   );
-  const hadisTickerDurationSec = Math.max(20, hadisTickerText.length * 0.15);
+  const hadisTickerDurationSec = Math.max(HADITS_CATEGORY_DISPLAY_SEC, hadisTickerText.length * 0.15);
+
+  // Ganti kategori (Hadits -> Doa -> Niat -> ulang) PERSIS setelah teks kategori yang sedang
+  // tampil selesai satu putaran penuh marquee-nya (hadisTickerDurationSec, dihitung dari
+  // panjang teks gabungan kategori itu) — BUKAN jangka waktu tetap. Sebelumnya dipatok 20
+  // detik rata (HADITS_CATEGORY_DISPLAY_SEC) untuk SEMUA kategori, jadi kategori yang isinya
+  // banyak/panjang (misal 3 hadits digabung jadi satu teks berjalan) kepotong di tengah
+  // sebelum semua isinya sempat lewat, lalu "dipaksa" ganti ke kategori lain — makanya
+  // hadits/doa yang isinya lebih dari satu item kelihatan tidak pernah "selesai satu per
+  // satu". setTimeout (bukan setInterval) dibuat ulang tiap kali kategori/isinya berubah,
+  // dijadwalkan sesuai durasi kategori yang SEDANG tampil saat itu.
+  useEffect(() => {
+    if (nonEmptyHaditsCategories.length <= 1) return;
+    const id = setTimeout(() => setHaditsCategoryIndex((i) => i + 1), hadisTickerDurationSec * 1000);
+    return () => clearTimeout(id);
+  }, [nonEmptyHaditsCategories.length, haditsCategoryIndex, hadisTickerDurationSec]);
 
   // Tema "Tema Lengkap": slide ikut berotasi tapi SELALU dalam kotak media yang disediakan,
   // tidak pernah menutupi seluruh layar (lihat MediaBox di themed-stage.tsx).
