@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Landmark } from 'lucide-react';
 import type { Slide } from '@/lib/types';
 
@@ -99,20 +99,59 @@ export function MediaSlide({
     return () => clearInterval(id);
   }, [slide?.id, showMedia]);
 
+  // Kotak media (MediaBox/ActiveStageOverlay) selalu rasio 16:9, tapi foto/video yang diupload
+  // pengurus jarang pas 16:9 persis. `object-fit: cover` lama memotong banyak sisi media yang
+  // rasionya beda jauh dari kotak (kelihatan "zoom in" berlebihan di video); gantinya tampilkan
+  // media UTUH lewat `object-fit: contain` (tidak pernah dipotong, berapapun rasionya) di atas
+  // lapisan latar supaya kotaknya tidak pernah terasa kosong/kecil kalau ada sisa ruang kosong
+  // di kiri-kanan/atas-bawah: untuk gambar, latarnya salinan blur gambar yang sama (murah di GPU,
+  // beda dari video kedua yang mahal/berisiko di chipset STB yang GPU-nya rentan — lihat
+  // STALL_CHECK di atas); untuk video, latarnya tetap logo/ikon masjid yang sudah ada.
+  const imageBackgroundStyle: CSSProperties = {
+    position: 'absolute',
+    inset: 0,
+    width: '100%',
+    height: '100%',
+    objectFit: 'cover',
+    filter: 'blur(60px) brightness(0.55)',
+    transform: 'scale(1.15)',
+  };
+  const foregroundStyle: CSSProperties = {
+    position: 'absolute',
+    inset: 0,
+    width: '100%',
+    height: '100%',
+    objectFit: 'contain',
+  };
+
   return (
-    <div className="relative h-full w-full">
-      <div className="absolute inset-0 flex items-center justify-center bg-black">
-        {fallbackLogoUrl ? (
+    <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+      <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: '#000' }}>
+        {showMedia && slide.mediaType === 'image' ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={slide.mediaUrl} alt="" aria-hidden="true" style={imageBackgroundStyle} />
+        ) : fallbackLogoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={fallbackLogoUrl}
             alt={mosqueName || 'Logo Masjid'}
-            className="h-full w-full object-cover"
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
           />
         ) : (
-          <div className="flex flex-col items-center gap-3 text-white/60">
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.75rem',
+              color: 'rgba(255,255,255,0.6)',
+            }}
+          >
             <Landmark className="size-20" />
-            {mosqueName && <p className="text-xl font-medium">{mosqueName}</p>}
+            {mosqueName && <p style={{ fontSize: '1.25rem', fontWeight: 500 }}>{mosqueName}</p>}
           </div>
         )}
       </div>
@@ -123,7 +162,7 @@ export function MediaSlide({
             key={slide.id}
             ref={videoRef}
             src={slide.mediaUrl}
-            className="absolute inset-0 h-full w-full object-cover"
+            style={foregroundStyle}
             autoPlay
             muted
             loop={stageItemsCount <= 1}
@@ -133,12 +172,7 @@ export function MediaSlide({
           />
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={slide.mediaUrl}
-            alt={slide.label || 'Slide'}
-            className="absolute inset-0 h-full w-full object-cover"
-            onError={handleError}
-          />
+          <img src={slide.mediaUrl} alt={slide.label || 'Slide'} style={foregroundStyle} onError={handleError} />
         ))}
 
       {upcomingSlide && upcomingSlide.mediaType === 'video' && upcomingSlide.id !== slide?.id && (
