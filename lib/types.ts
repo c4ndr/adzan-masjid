@@ -132,6 +132,9 @@ export interface Slide {
   /** Format "HH:mm". Berlaku tiap hari; kalau startTime > endTime berarti lintas tengah malam. */
   startTime: string;
   endTime: string;
+  /** Cuma berlaku untuk gambar (lihat SLIDE_DISPLAY_SEC di app/display/page.tsx) — video
+   * selalu tayang sesuai panjang videonya sendiri (onEnded), field ini diabaikan untuk video. */
+  durationSeconds: number;
 }
 
 export interface PengurusMasjid {

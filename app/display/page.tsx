@@ -1525,6 +1525,7 @@ export default function DisplayPage() {
         scheduleEnabled: s.schedule_enabled ?? false,
         startTime: s.start_time ?? '',
         endTime: s.end_time ?? '',
+        durationSeconds: s.duration_seconds,
       }))
     );
   }, [tvFeed]);
@@ -1657,7 +1658,12 @@ export default function DisplayPage() {
                   item.kind === 'qris' ||
                   item.kind === 'tv_announcement'
                 ? item.durationSeconds
-                : SLIDE_DISPLAY_SEC;
+                // Gambar (video sudah ditangani cabang di atas) -- dulu SELALU SLIDE_DISPLAY_SEC
+                // (12 detik) tetap, mengabaikan "Durasi (detik)" yang diisi admin saat nambah
+                // slide gambar (nilainya tersimpan di DB tapi tidak pernah dibaca lagi di sini).
+                : item.kind === 'slide'
+                  ? item.slide.durationSeconds || SLIDE_DISPLAY_SEC
+                  : SLIDE_DISPLAY_SEC;
         delayTimer = setTimeout(advance, durationSec * 1000);
       }
     }
