@@ -46,5 +46,12 @@
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^3.2.7"
-  }
+  },
+  "browserslist": [
+    "chrome >= 70",
+    "safari >= 12",
+    "firefox >= 68",
+    "edge >= 79",
+    "not dead"
+  ]
 }

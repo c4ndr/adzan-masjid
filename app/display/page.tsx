@@ -29,7 +29,7 @@ import {
 import { DEFAULT_CALC_METHOD } from '@/lib/calc-methods';
 import { DEFAULT_ADZAN_BEEP_DATA_URI, defaultAdzanSoundByPrayer } from '@/lib/sound';
 import { fetchNearestPhbi, type NearestPhbi } from '@/lib/phbi';
-import { useStageScale } from '@/lib/use-stage-scale';
+import { useStageScale, useStageCenter } from '@/lib/use-stage-scale';
 import { getThemeToken } from '@/lib/theme-tokens';
 import { isSlideScheduledNow } from '@/lib/slide-schedule';
 import { ThemedStage } from '@/components/display/themed-stage';
@@ -583,6 +583,7 @@ function PaperStage({
   marqueeDurationSec: number;
 }) {
   const scale = useStageScale();
+  const center = useStageCenter();
   const hhmm = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
   const ss = String(now.getSeconds()).padStart(2, '0');
   const masehi = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -590,19 +591,26 @@ function PaperStage({
   const nextTimeText = nextEvent ? nextEvent.time.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '';
 
   return (
+    // position:'fixed' + translate(-50%,-50%) -- struktur terbukti aman di WebView TV ini (lihat
+    // use-stage-scale.ts: useStageCenter). left/top pakai piksel literal dari JS, bukan string
+    // '50%', karena persentase CSS itu sendiri yang salah dihitung di sebagian WebView ini.
     <div
-      className="fixed left-1/2 top-1/2 overflow-hidden"
+      className="overflow-hidden"
       style={{
+        position: 'fixed',
+        left: center.x,
+        top: center.y,
         width: 1920,
         height: 1080,
+        overflow: 'hidden',
         background: '#D4E9E9',
         color: '#2F4A6B',
         fontFamily: fredoka.style.fontFamily,
         transform: `translate(-50%, -50%) scale(${scale})`,
         transformOrigin: 'center center',
       }}
-    >
-      <PaperDecor />
+      >
+        <PaperDecor />
 
       <div className="absolute flex flex-col" style={{ inset: '34px 64px 34px 64px', gap: 28, zIndex: 2 }}>
         <div className="relative shrink-0" style={{ height: 160 }}>
@@ -1170,17 +1178,24 @@ function BottomBar({ layoutStyle, settings, timings, iqomahTimes, nextEvent, cou
 // selesai dimuat — supaya tidak kelihatan layar polos/kosong sesaat sebelum tampilan utama siap.
 // (Sengaja tidak ikut nunggu document.fonts.ready — API itu bisa tidak pernah resolve di
 // sebagian WebView TV, jadi lebih aman diandalkan ke font self-hosted next/font yang sudah cepat.)
+// Posisi & warna dipaksa lewat inline style (bukan cuma className Tailwind) karena di sebagian
+// WebView TV/STB lama, stylesheet Tailwind v4 (pakai CSS modern seperti oklch()) gagal di-parse
+// dan diam-diam diabaikan browser — teksnya jadi hitam & rata kiri-atas, bukan putih & center.
+// Inline style tidak bergantung ke file CSS eksternal sama sekali, jadi selalu tampil benar.
 function SplashScreen({ logoUrl, mosqueName }: { logoUrl: string | null; mosqueName: string }) {
   return (
-    <div className="relative flex h-screen w-screen items-center justify-center bg-slate-950 text-white">
+    <div
+      className="relative flex h-screen w-screen items-center justify-center bg-slate-950 text-white"
+      style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#020617', color: '#fff', textAlign: 'center' }}
+    >
       {logoUrl && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={logoUrl} alt={mosqueName || 'Logo Masjid'} className="absolute inset-0 h-full w-full object-cover opacity-60" />
+        <img src={logoUrl} alt={mosqueName || 'Logo Masjid'} className="absolute inset-0 h-full w-full object-cover opacity-60" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: 0.6 }} />
       )}
-      <div className="relative z-10 flex flex-col items-center gap-5">
-        {!logoUrl && <Landmark className="size-24 animate-pulse text-white/70" />}
-        <p className="text-2xl font-medium text-white drop-shadow">{mosqueName || 'Adzan Masjid'}</p>
-        <p className="text-sm text-white/70 drop-shadow">Memuat tampilan...</p>
+      <div className="relative z-10 flex flex-col items-center gap-5" style={{ position: 'relative', zIndex: 10, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.25rem', padding: '0 1.5rem' }}>
+        {!logoUrl && <Landmark className="size-24 animate-pulse text-white/70" style={{ color: 'rgba(255,255,255,0.7)' }} />}
+        <p className="text-2xl font-medium text-white drop-shadow" style={{ color: '#fff', fontSize: '1.5rem', fontWeight: 500, textAlign: 'center' }}>{mosqueName || 'Adzan Masjid'}</p>
+        <p className="text-sm text-white/70 drop-shadow" style={{ color: 'rgba(255,255,255,0.7)', fontSize: '0.875rem', textAlign: 'center' }}>Memuat tampilan...</p>
       </div>
     </div>
   );
@@ -1192,7 +1207,7 @@ function SplashScreen({ logoUrl, mosqueName }: { logoUrl: string | null; mosqueN
 // > Perangkat). Begitu admin konfirmasi, TV otomatis dapat token & lanjut sendiri.
 function NotPairedScreen({ onPaired }: { onPaired: (token: string) => void }) {
   const [code, setCode] = useState<string | null>(null);
-  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [qrSvg, setQrSvg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
 
@@ -1205,7 +1220,9 @@ function NotPairedScreen({ onPaired }: { onPaired: (token: string) => void }) {
       setError(null);
       const QRCode = (await import('qrcode')).default;
       const url = `${window.location.origin}/manajemen/tampilan?pairCode=${data.code}`;
-      setQrDataUrl(await QRCode.toDataURL(url, { margin: 1, width: 240 }));
+      // SVG (bukan toDataURL/canvas) -- di sebagian WebView TV, rendering canvas GPU-accelerated
+      // gagal diam-diam dan menghasilkan gambar putih polos. SVG murni tidak lewat canvas sama sekali.
+      setQrSvg(await QRCode.toString(url, { type: 'svg', margin: 1, width: 200 }));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal membuat kode');
     }
@@ -1240,20 +1257,28 @@ function NotPairedScreen({ onPaired }: { onPaired: (token: string) => void }) {
   }, [code]);
 
   return (
-    <div className="flex h-screen w-screen flex-col items-center justify-center gap-6 bg-slate-950 text-center text-white">
-      <Landmark className="size-16 text-white/50" />
-      <p className="max-w-md px-6 text-lg text-white/80">Hubungkan TV ini lewat menu Tampilan TV di HP pengurus</p>
+    <div
+      className="flex h-screen w-screen flex-col items-center justify-center gap-6 bg-slate-950 text-center text-white"
+      style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '1.5rem', backgroundColor: '#020617', color: '#fff', textAlign: 'center', padding: '2rem' }}
+    >
+      <Landmark className="size-16 text-white/50" style={{ color: 'rgba(255,255,255,0.5)' }} />
+      <p className="max-w-md px-6 text-lg text-white/80" style={{ color: 'rgba(255,255,255,0.8)', fontSize: '1.125rem', maxWidth: '28rem' }}>Hubungkan TV ini lewat menu Tampilan TV di HP pengurus</p>
 
-      {error && <p className="text-sm text-red-400">{error}</p>}
+      {error && <p className="text-sm text-red-400" style={{ color: '#f87171', fontSize: '0.875rem' }}>{error}</p>}
 
       {code && (
-        <div className="flex flex-col items-center gap-4">
-          {qrDataUrl && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={qrDataUrl} alt="QR pemasangan" className="rounded-xl bg-white p-3" width={200} height={200} />
+        <div className="flex flex-col items-center gap-4" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1rem' }}>
+          {qrSvg && (
+            <div
+              role="img"
+              aria-label="QR pemasangan"
+              className="rounded-xl bg-white p-3"
+              style={{ borderRadius: '0.75rem', backgroundColor: '#fff', padding: '0.75rem', display: 'inline-flex', lineHeight: 0 }}
+              dangerouslySetInnerHTML={{ __html: qrSvg }}
+            />
           )}
-          <p className="text-sm uppercase tracking-widest text-white/50">atau ketik kode ini</p>
-          <p className="font-mono text-6xl font-bold tracking-[0.3em]">{code}</p>
+          <p className="text-sm uppercase tracking-widest text-white/50" style={{ color: 'rgba(255,255,255,0.5)', fontSize: '0.875rem', textTransform: 'uppercase', letterSpacing: '0.2em' }}>atau ketik kode ini</p>
+          <p className="font-mono text-6xl font-bold tracking-[0.3em]" style={{ color: '#fff', fontFamily: 'monospace', fontSize: '3.75rem', fontWeight: 700, letterSpacing: '0.3em' }}>{code}</p>
         </div>
       )}
     </div>

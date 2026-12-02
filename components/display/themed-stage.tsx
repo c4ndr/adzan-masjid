@@ -5,7 +5,7 @@ import type { MosqueConfig, Slide, PrayerName } from '@/lib/types';
 import { PRAYER_LABELS, formatHijriDate, type PrayerTimes, type HijriDate } from '@/lib/prayer-times';
 import { getThemeToken, isIslamiTheme, MEDIA_OVERLAY_BG, DOT_INACTIVE, type ThemeToken } from '@/lib/theme-tokens';
 import { BingkaiMihrab, IslamiBackgroundPattern } from './mihrab';
-import { useStageFillScale } from '@/lib/use-stage-scale';
+import { useStageFillScale, useStageCenter } from '@/lib/use-stage-scale';
 import { MediaSlide } from './media-slide';
 
 const plusJakarta = Plus_Jakarta_Sans({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800'] });
@@ -400,7 +400,7 @@ function PrayerGrid({
         display: 'grid',
         gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
         gap: isLarge ? 16 : 10,
-        height: isLarge ? 150 : undefined,
+        height: isLarge ? 126 : undefined,
       }}
     >
       {JADWAL_ORDER.map(({ key, label }) => {
@@ -410,10 +410,13 @@ function PrayerGrid({
           <div
             key={key}
             style={{
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'center',
               borderRadius: domeRadius,
               background: isNext ? token.accent : token.surface,
               border: `1px solid ${isNext ? token.accent : token.line}`,
-              padding: isLarge ? '14px 0' : '12px 0',
+              padding: isLarge ? '8px 0' : '8px 0',
               textAlign: 'center',
               position: 'relative',
             }}
@@ -440,6 +443,7 @@ function PrayerGrid({
             )}
             <p
               style={{
+                margin: 0,
                 fontSize: isLarge ? 20 : 16,
                 fontWeight: 600,
                 textTransform: 'uppercase',
@@ -449,7 +453,7 @@ function PrayerGrid({
             >
               {label}
             </p>
-            <p style={{ fontSize: isLarge ? 54 : 34, fontWeight: 800, color: isNext ? token.onAccent : token.text }}>
+            <p style={{ margin: 0, fontSize: isLarge ? 54 : 34, fontWeight: 800, color: isNext ? token.onAccent : token.text }}>
               {timings[key]}
             </p>
           </div>
@@ -468,7 +472,7 @@ function Ticker({ token, text, durationSec }: Common & { text: string; durationS
         left: 48,
         right: 48,
         bottom: 0,
-        height: 64,
+        height: 110,
         background: token.surface,
         borderTop: `1px solid ${token.line}`,
         display: 'flex',
@@ -482,9 +486,9 @@ function Ticker({ token, text, durationSec }: Common & { text: string; durationS
           flexShrink: 0,
           background: token.accent,
           color: token.onAccent,
-          fontSize: 20,
+          fontSize: 35,
           fontWeight: 800,
-          padding: '8px 28px',
+          padding: '10px 32px',
           height: '100%',
           display: 'flex',
           alignItems: 'center',
@@ -498,7 +502,7 @@ function Ticker({ token, text, durationSec }: Common & { text: string; durationS
             display: 'flex',
             width: 'max-content',
             whiteSpace: 'nowrap',
-            fontSize: 24,
+            fontSize: 42,
             animation: `marquee ${durationSec}s linear infinite`,
           }}
         >
@@ -587,7 +591,7 @@ function UtamaScreen(props: UtamaScreenProps) {
       </div>
 
       {timings && (
-        <div style={{ position: 'absolute', left: 48, right: 48, top: 842, height: 150 }}>
+        <div style={{ position: 'absolute', left: 48, right: 48, top: 830, height: 126 }}>
           <PrayerGrid token={token} islami={islami} timings={timings} nextKey={nextKey} size="large" />
         </div>
       )}
@@ -801,6 +805,7 @@ export function ThemedStage(props: ThemedStageProps) {
   const token = getThemeToken(props.themeId) ?? getThemeToken('g1')!;
   const islami = isIslamiTheme(token);
   const scale = useStageFillScale();
+  const center = useStageCenter();
 
   const nextLabel = props.nextEvent ? PRAYER_LABELS[props.nextEvent.key] : '';
   const nextTimeStr = props.nextEvent ? fmt(props.nextEvent.time) : '';
@@ -808,19 +813,28 @@ export function ThemedStage(props: ThemedStageProps) {
   const iqomahTimeStr = props.nextEvent ? fmt(props.nextEvent.time) : '';
 
   return (
+    // Struktur persis seperti semula (position:'fixed' + translate(-50%,-50%) + transformOrigin
+    // center) -- itu TERBUKTI aman di WebView TV ini (layer anak seperti PrayerGrid/Ticker ikut
+    // dikomposit GPU dengan benar). Satu-satunya yang diganti: left/top dari string '50%' (CSS)
+    // jadi piksel literal dari useStageCenter() (JS, baca clientWidth/Height yang sudah akurat) --
+    // karena di WebView ini left:'50%'/top:'50%' sendiri yang dihitung dari ukuran viewport SALAH
+    // (bukan prosesnya position:fixed+translate yang bermasalah, cuma inputnya).
     <div
-      className="fixed left-1/2 top-1/2 overflow-hidden"
+      className="overflow-hidden"
       style={{
+        position: 'fixed',
+        left: center.x,
+        top: center.y,
         width: 1920,
         height: 1080,
+        overflow: 'hidden',
         background: token.screenBackground ?? token.bg,
         color: token.text,
         fontFamily: FONT_FAMILY[token.font],
         transform: `translate(-50%, -50%) scale(${scale.x}, ${scale.y})`,
         transformOrigin: 'center center',
-      }}
-    >
-      {islami && <IslamiBackgroundPattern accent={token.accent} />}
+      }}>
+        {islami && <IslamiBackgroundPattern accent={token.accent} />}
 
       {props.screen === 'utama' && (
         <UtamaScreen
