@@ -16,6 +16,14 @@ interface MediaSlideProps {
 // Dipakai di panel media layout biasa (ActiveStageOverlay) & kotak media tema "Tema Lengkap" (MediaBox) —
 // supaya panel tidak pernah kosong: gambar berikutnya disiapkan dari sekarang, dan kalau media yang
 // sedang tampil gagal dimuat, diganti logo/foto masjid (atau ikon generik) alih-alih blank/ikon rusak.
+// Video macet buffering (bukan error, bukan ended — browser diam saja) TIDAK memicu <video>
+// onError/onEnded sama sekali, jadi tanpa ini layarnya bisa beku selamanya sampai reload
+// harian jam 3 pagi (lihat DAILY_RELOAD_HOUR di app/display/page.tsx) — terutama kalau cuma
+// 1 video yang di-loop terus-menerus (tidak ada slide lain yang "memaksa" rotasi lanjut).
+const STALL_CHECK_INTERVAL_MS = 5000;
+const STALL_THRESHOLD_MS = 15000;
+const STALL_RETRIES_BEFORE_GIVE_UP = 3;
+
 export function MediaSlide({
   slide,
   upcomingSlide,
@@ -26,6 +34,7 @@ export function MediaSlide({
 }: MediaSlideProps) {
   const [erroredId, setErroredId] = useState<string | null>(null);
   const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   // Beri kesempatan lagi tiap kali slide ini jadi aktif (mis. muter balik ke item yang sama
   // setelah sempat gagal) — dicek sinkron pas render, bukan di useEffect, biar tidak ada render
@@ -56,6 +65,40 @@ export function MediaSlide({
 
   const showMedia = slide && erroredId !== slide.id;
 
+  // Watchdog macet: dicek tiap STALL_CHECK_INTERVAL_MS apakah currentTime video benar-benar
+  // maju. Kalau diam lebih dari STALL_THRESHOLD_MS, coba muat ulang di tempat (video.load()
+  // + play() lagi — bukan reload halaman penuh). Kalau tetap macet berkali-kali berturutan
+  // (STALL_RETRIES_BEFORE_GIVE_UP), anggap videonya memang rusak/sumbernya bermasalah dan
+  // perlakukan seperti onError (lewati, lanjut ke slide berikutnya) — supaya tidak nyangkut
+  // mengulang loop macet yang sama selamanya.
+  useEffect(() => {
+    if (!showMedia || slide?.mediaType !== 'video') return;
+    let lastTime = -1;
+    let lastProgressAt = Date.now();
+    let staleRetries = 0;
+    const id = setInterval(() => {
+      const video = videoRef.current;
+      if (!video || video.ended) return;
+      if (video.currentTime !== lastTime) {
+        lastTime = video.currentTime;
+        lastProgressAt = Date.now();
+        staleRetries = 0;
+        return;
+      }
+      if (Date.now() - lastProgressAt < STALL_THRESHOLD_MS) return;
+
+      staleRetries += 1;
+      lastProgressAt = Date.now();
+      if (staleRetries > STALL_RETRIES_BEFORE_GIVE_UP) {
+        handleError();
+        return;
+      }
+      video.load();
+      video.play().catch(() => {});
+    }, STALL_CHECK_INTERVAL_MS);
+    return () => clearInterval(id);
+  }, [slide?.id, showMedia]);
+
   return (
     <div className="relative h-full w-full">
       <div className="absolute inset-0 flex items-center justify-center bg-black">
@@ -78,6 +121,7 @@ export function MediaSlide({
         (slide.mediaType === 'video' ? (
           <video
             key={slide.id}
+            ref={videoRef}
             src={slide.mediaUrl}
             className="absolute inset-0 h-full w-full object-cover"
             autoPlay
