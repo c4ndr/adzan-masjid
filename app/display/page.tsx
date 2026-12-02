@@ -1587,7 +1587,7 @@ export default function DisplayPage() {
     return items;
   }, [tvFeed]);
 
-  const stageItems = useMemo<StageItem[]>(() => {
+  const rawStageItems = useMemo<StageItem[]>(() => {
     const items: StageItem[] = visibleSlides.map((slide) => ({ kind: 'slide', slide }));
     if (settings.kepengurusanEnabled && pengurus.length > 0) {
       items.push({ kind: 'pengurus' });
@@ -1598,6 +1598,25 @@ export default function DisplayPage() {
     items.push(...tvFeedStageItems);
     return items;
   }, [visibleSlides, pengurus, kajian, settings.kepengurusanEnabled, settings.kajianEnabled, tvFeedStageItems]);
+
+  // `visibleSlides` (lewat isSlideScheduledNow) dihitung ulang TIAP DETIK ikut `now` (dipakai
+  // juga buat jam berjalan) — jadi rawStageItems di atas dapat array literal BARU tiap detik
+  // walau isinya persis sama. Kalau stageItems langsung dipakai apa adanya sebagai dependency
+  // effect rotasi di bawah, effect itu akan ke-reset tiap detik juga (teardown+pasang timer
+  // baru), dan `delayTimer`-nya TIDAK PERNAH sempat menyala — slide/pengurus/kajian yang
+  // sedang tampil jadi macet selamanya di item yang sama (video tetap lanjut karena dipicu
+  // onEnded langsung, bukan lewat timer ini, makanya bug ini gampang lolos tanpa disadari).
+  // Stabilkan di sini: cuma ganti reference kalau ISINYA benar-benar berubah (dibanding JSON),
+  // bukan tiap kali factory-nya dipanggil ulang.
+  const stageItemsSignatureRef = useRef('');
+  const stageItemsRef = useRef<StageItem[]>([]);
+  const stageItems = useMemo(() => {
+    const signature = JSON.stringify(rawStageItems);
+    if (signature === stageItemsSignatureRef.current) return stageItemsRef.current;
+    stageItemsSignatureRef.current = signature;
+    stageItemsRef.current = rawStageItems;
+    return rawStageItems;
+  }, [rawStageItems]);
 
   useEffect(() => {
     if (stageItems.length === 0) return;
