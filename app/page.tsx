@@ -17,8 +17,12 @@ export default function Home() {
       }}
     >
       <div className="absolute inset-0" style={{ background: 'rgba(0,0,0,0.45)' }} />
-      <h1 className="relative text-3xl font-semibold text-white drop-shadow">Adzan Masjid</h1>
-      <div className="relative flex gap-3">
+      {/* Skala teks 130% dari semula (2 Des 2026, permintaan pemilik) -- h1 awalnya text-3xl
+          (1.875rem) jadi 2.4375rem, teks tombol awalnya 1rem (bawaan) jadi 1.3rem. */}
+      <h1 className="relative font-semibold text-white drop-shadow" style={{ fontSize: '2.4375rem' }}>
+        Adzan Masjid
+      </h1>
+      <div className="relative flex gap-3" style={{ fontSize: '1.3rem' }}>
         <Link href="/manajemen" className="rounded-md bg-white px-4 py-2 text-black">
           Manajemen Masjid
         </Link>
