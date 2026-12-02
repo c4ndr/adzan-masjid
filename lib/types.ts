@@ -68,6 +68,8 @@ export interface Announcement {
   order: number;
   createdBy: string;
   createdAt: number;
+  /** Ditandai berkedip di ticker Info TV — lihat komponen TickerLine. */
+  isImportant: boolean;
 }
 
 export type ContentCategory = 'hadits' | 'doa' | 'niat' | 'pengumuman';
@@ -92,6 +94,14 @@ export interface Hadits {
   order: number;
   createdBy: string;
   createdAt: number;
+  /** Cuma berlaku efektif untuk category 'pengumuman' — lihat Announcement.isImportant. */
+  isImportant?: boolean;
+}
+
+/** Satu potong teks di ticker Info TV — dirender via komponen TickerLine, dipisah bullet. */
+export interface TickerSegment {
+  text: string;
+  important: boolean;
 }
 
 export type KasEntryType = 'in' | 'out';

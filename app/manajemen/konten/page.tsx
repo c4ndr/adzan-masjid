@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { toast } from 'sonner';
 
-interface AnnouncementItem { id: string; text: string; isActive: boolean; sortOrder: number }
+interface AnnouncementItem { id: string; text: string; isActive: boolean; isImportant: boolean; sortOrder: number }
 interface WeeklyClassItem {
   id: string; name: string; teacher: string | null; dayOfWeek: number; time: string; place: string | null; isActive: boolean;
 }
@@ -142,11 +142,31 @@ export default function KontenTvPage() {
 
           {announcements.length === 0 && <p className="text-sm" style={{ color: '#5B635C' }}>Belum ada pengumuman.</p>}
           {announcements.map((a) => (
-            <Card key={a.id} style={{ borderColor: '#E4E2D9', borderRadius: 16 }}>
+            <Card key={a.id} style={{ borderColor: a.isImportant ? '#DC2626' : '#E4E2D9', borderRadius: 16 }}>
               <CardContent className="flex items-start gap-3 py-4">
-                <p className="flex-1 whitespace-pre-wrap text-sm" style={{ color: '#1A1D1A' }}>{a.text}</p>
-                <div className="flex shrink-0 items-center gap-2">
-                  <Switch checked={a.isActive} onCheckedChange={(v) => patch(`/api/manajemen/announcements/${a.id}`, { isActive: v })} />
+                <p className="flex-1 whitespace-pre-wrap text-sm" style={{ color: '#1A1D1A' }}>
+                  {a.isImportant && (
+                    <span
+                      className="mr-2 rounded-full px-2 py-0.5 text-xs font-bold text-white"
+                      style={{ background: '#DC2626' }}
+                    >
+                      PENTING
+                    </span>
+                  )}
+                  {a.text}
+                </p>
+                <div className="flex shrink-0 flex-col items-end gap-2">
+                  <div className="flex items-center gap-2">
+                    <Label className="text-xs" style={{ color: '#5B635C' }}>Aktif</Label>
+                    <Switch checked={a.isActive} onCheckedChange={(v) => patch(`/api/manajemen/announcements/${a.id}`, { isActive: v })} />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Label className="text-xs" style={{ color: '#5B635C' }}>Penting (berkedip)</Label>
+                    <Switch
+                      checked={a.isImportant}
+                      onCheckedChange={(v) => patch(`/api/manajemen/announcements/${a.id}`, { isImportant: v })}
+                    />
+                  </div>
                   <Button variant="outline" size="sm" onClick={() => remove(`/api/manajemen/announcements/${a.id}`)}>Hapus</Button>
                 </div>
               </CardContent>

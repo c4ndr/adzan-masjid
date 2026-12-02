@@ -1,12 +1,13 @@
 'use client';
 
 import { Plus_Jakarta_Sans, Outfit, Manrope, Marcellus, Cinzel, Amiri } from 'next/font/google';
-import type { MosqueConfig, Slide, PrayerName } from '@/lib/types';
+import type { MosqueConfig, Slide, PrayerName, TickerSegment } from '@/lib/types';
 import { PRAYER_LABELS, formatHijriDate, type PrayerTimes, type HijriDate } from '@/lib/prayer-times';
 import { getThemeToken, isIslamiTheme, MEDIA_OVERLAY_BG, DOT_INACTIVE, type ThemeToken } from '@/lib/theme-tokens';
 import { BingkaiMihrab, IslamiBackgroundPattern } from './mihrab';
 import { useStageFillScale, useStageCenter } from '@/lib/use-stage-scale';
 import { MediaSlide } from './media-slide';
+import { TickerLine } from './ticker-line';
 
 const plusJakarta = Plus_Jakarta_Sans({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800'] });
 const outfit = Outfit({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800'] });
@@ -463,8 +464,8 @@ function PrayerGrid({
   );
 }
 
-function Ticker({ token, text, durationSec }: Common & { text: string; durationSec: number }) {
-  if (!text) return null;
+function Ticker({ token, segments, durationSec }: Common & { segments: TickerSegment[]; durationSec: number }) {
+  if (segments.length === 0) return null;
   return (
     <div
       style={{
@@ -506,8 +507,8 @@ function Ticker({ token, text, durationSec }: Common & { text: string; durationS
             animation: `marquee ${durationSec}s linear infinite`,
           }}
         >
-          <span style={{ paddingRight: 80 }}>{text}</span>
-          <span style={{ paddingRight: 80 }}>{text}</span>
+          <span style={{ paddingRight: 80 }}><TickerLine segments={segments} /></span>
+          <span style={{ paddingRight: 80 }}><TickerLine segments={segments} /></span>
         </div>
       </div>
     </div>
@@ -535,7 +536,7 @@ interface UtamaScreenProps extends Common {
   stageItemsCount: number;
   onAdvance: () => void;
   fallbackLogoUrl: string | null;
-  tickerText: string;
+  tickerSegments: TickerSegment[];
   marqueeDurationSec: number;
 }
 
@@ -563,7 +564,7 @@ function UtamaScreen(props: UtamaScreenProps) {
     stageItemsCount,
     onAdvance,
     fallbackLogoUrl,
-    tickerText,
+    tickerSegments,
     marqueeDurationSec,
   } = props;
   return (
@@ -596,7 +597,7 @@ function UtamaScreen(props: UtamaScreenProps) {
         </div>
       )}
 
-      <Ticker token={token} islami={islami} text={tickerText} durationSec={marqueeDurationSec} />
+      <Ticker token={token} islami={islami} segments={tickerSegments} durationSec={marqueeDurationSec} />
     </>
   );
 }
@@ -794,7 +795,7 @@ export interface ThemedStageProps {
   upcomingSlide: Slide | null;
   slideIndex: number;
   slideCount: number;
-  tickerText: string;
+  tickerSegments: TickerSegment[];
   marqueeDurationSec: number;
   stageItemsCount: number;
   onAdvance: () => void;
@@ -860,7 +861,7 @@ export function ThemedStage(props: ThemedStageProps) {
           stageItemsCount={props.stageItemsCount}
           onAdvance={props.onAdvance}
           fallbackLogoUrl={props.fallbackLogoUrl}
-          tickerText={props.tickerText}
+          tickerSegments={props.tickerSegments}
           marqueeDurationSec={props.marqueeDurationSec}
         />
       )}

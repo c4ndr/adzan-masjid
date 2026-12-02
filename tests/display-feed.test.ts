@@ -91,8 +91,24 @@ describe('Fase 3: konten publik (pengumuman/pengurus/kajian) di feed TV', () => 
     });
 
     const feed = await buildDisplayFeed(mosque.id);
-    expect(feed?.announcements).toEqual(['Tampil']);
+    expect(feed?.announcements).toEqual([{ text: 'Tampil', isImportant: false }]);
     expect(feed?.weekly_classes.map((k) => k.name)).toEqual(['Kajian Aktif']);
+  });
+
+  it('pengumuman yang ditandai penting ikut terkirim flag-nya ke TV', async () => {
+    const mosque = await makeMosque();
+    await prisma.announcement.createMany({
+      data: [
+        { mosqueId: mosque.id, text: 'Biasa', isActive: true, isImportant: false, sortOrder: 0 },
+        { mosqueId: mosque.id, text: 'Darurat', isActive: true, isImportant: true, sortOrder: 1 },
+      ],
+    });
+
+    const feed = await buildDisplayFeed(mosque.id);
+    expect(feed?.announcements).toEqual([
+      { text: 'Biasa', isImportant: false },
+      { text: 'Darurat', isImportant: true },
+    ]);
   });
 
   it('pengurus masjid terkirim urut sortOrder', async () => {

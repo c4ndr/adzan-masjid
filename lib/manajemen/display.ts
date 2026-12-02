@@ -447,7 +447,7 @@ export async function buildDisplayFeed(mosqueId: bigint) {
       today_friday: await todayFridayDuty(mosqueId),
     },
     // Fase 3 unifikasi: konten publik pindahan Firestore.
-    announcements: announcements.map((a) => a.text),
+    announcements: announcements.map((a) => ({ text: a.text, isImportant: a.isImportant })),
     committee: committee.map((c) => ({ name: c.name, role: c.role, level: c.level })),
     weekly_classes: weeklyClasses.map((k) => ({
       name: k.name,

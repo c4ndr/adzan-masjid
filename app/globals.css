@@ -138,6 +138,27 @@
   }
 }
 
+/* Pengumuman "penting" di ticker Info TV (lihat components/display/ticker-line.tsx) — kedip
+   on/off tegas (steps, bukan fade halus) supaya kelihatan beda dari teks berjalan biasa. */
+.ticker-blink {
+  animation: ticker-blink 0.9s steps(1, end) infinite;
+}
+@keyframes ticker-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0.15;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ticker-blink {
+    animation: none;
+  }
+}
+
 /* Tema display "Kertas Pastel" (paper) */
 .lantern {
   transform-origin: top center;

@@ -14,7 +14,9 @@ import type {
   Slide,
   PengurusMasjid,
   JadwalKajian,
+  TickerSegment,
 } from '@/lib/types';
+import { TickerLine } from '@/components/display/ticker-line';
 import { DAYS_OF_WEEK, CONTENT_CATEGORY_ORDER, CONTENT_CATEGORY_LABELS } from '@/lib/types';
 import {
   fetchPrayerTimes,
@@ -129,7 +131,7 @@ interface TvFeed {
     today_friday: { khotib: string; muroqi: string; muadzin: string } | null;
   };
   // Fase 3 unifikasi: pindahan Firestore announcements/pengurusMasjid/jadwalKajian.
-  announcements: string[];
+  announcements: { text: string; isImportant: boolean }[];
   committee: { name: string; role: string; level: number }[];
   weekly_classes: { name: string; teacher: string | null; day_of_week: number; time: string; place: string | null }[];
   content_tickers: TvFeedContentTicker[];
@@ -571,7 +573,7 @@ function PaperStage({
   nextEvent,
   countdown,
   iqomahDelays,
-  tickerText,
+  tickerSegments,
   marqueeDurationSec,
 }: {
   mosque: MosqueConfig | null;
@@ -581,7 +583,7 @@ function PaperStage({
   nextEvent: { type: 'adzan' | 'iqomah'; key: PrayerKey; time: Date } | null;
   countdown: string;
   iqomahDelays: Record<PrayerKey, number>;
-  tickerText: string;
+  tickerSegments: TickerSegment[];
   marqueeDurationSec: number;
 }) {
   const scale = useStageScale();
@@ -783,7 +785,7 @@ function PaperStage({
           </div>
         )}
 
-        {tickerText && (
+        {tickerSegments.length > 0 && (
           <div className="flex shrink-0 items-center overflow-hidden" style={{ height: 72, background: '#F2CF95', borderRadius: 36 }}>
             <div
               className="relative flex h-full shrink-0 items-center font-semibold text-white"
@@ -796,8 +798,8 @@ function PaperStage({
                 className="flex w-max whitespace-nowrap font-medium"
                 style={{ fontSize: 30, color: '#2F4A6B', animation: `marquee ${marqueeDurationSec}s linear infinite` }}
               >
-                <span style={{ paddingRight: 80 }}>{tickerText}</span>
-                <span style={{ paddingRight: 80 }}>{tickerText}</span>
+                <span style={{ paddingRight: 80 }}><TickerLine segments={tickerSegments} /></span>
+                <span style={{ paddingRight: 80 }}><TickerLine segments={tickerSegments} /></span>
               </div>
             </div>
           </div>
@@ -1383,9 +1385,10 @@ export default function DisplayPage() {
   useEffect(() => {
     if (!tvFeed) return;
     setAnnouncements(
-      tvFeed.announcements.map((text, i) => ({
+      tvFeed.announcements.map((a, i) => ({
         id: `ann-${i}`,
-        text,
+        text: a.text,
+        isImportant: a.isImportant,
         active: true,
         startAt: null,
         endAt: null,
@@ -1717,6 +1720,7 @@ export default function DisplayPage() {
         order: groups.pengumuman.length,
         createdBy: '',
         createdAt: 0,
+        isImportant: a.isImportant,
       });
     });
     return groups;
@@ -1733,15 +1737,18 @@ export default function DisplayPage() {
     [settings.tickerInfoMode]
   );
 
-  const tickerItems = useMemo(
+  // Ticker klasik/"Kertas Pastel" — satu baris gabungan semua kategori aktif. Dipertahankan
+  // sebagai segmen (bukan string polos) supaya pengumuman yang ditandai penting bisa dikasih
+  // gaya berkedip sendiri (lihat TickerLine) di tengah teks berjalan lainnya.
+  const tickerSegments: TickerSegment[] = useMemo(
     () =>
       activeTickerCategories
         .flatMap((c) => contentByCategory[c])
-        .map((h) => h.text + (h.source ? ` — ${h.source}` : '')),
+        .map((h) => ({ text: h.text + (h.source ? ` — ${h.source}` : ''), important: !!h.isImportant })),
     [activeTickerCategories, contentByCategory]
   );
 
-  const tickerText = tickerItems.join('     •     ');
+  const tickerText = tickerSegments.map((s) => s.text).join('     •     ');
   const marqueeDurationSec = Math.max(20, tickerText.length * 0.15);
 
   useEffect(() => {
@@ -1814,8 +1821,8 @@ export default function DisplayPage() {
   // di atas) kalau kategori itu aktif di "Ticker Info bawah" — supaya Pengumuman tidak lagi ikut
   // bergilir bareng Hadits/Doa/Niat di Kartu Hadits (bikin keduanya "bertabrakan" di satu tempat),
   // melainkan tempatnya sendiri di running text paling bawah, terpisah dari Kartu Hadits di atas.
-  const themedTickerText = useMemo(() => {
-    if (!tvFeed) return '';
+  const themedTickerSegments: TickerSegment[] = useMemo(() => {
+    if (!tvFeed) return [];
     const mode = tvFeed.settings.ticker_mode;
     let financialText = '';
     if (mode === 'custom') {
@@ -1830,12 +1837,16 @@ export default function DisplayPage() {
       financialText = tvFeed.funds.map((f) => `${f.name}: ${IDR.format(f.balance)}`).join('     •     ');
     }
 
-    const pengumumanText = activeTickerCategories.includes('pengumuman')
-      ? contentByCategory.pengumuman.map((h) => h.text + (h.source ? ` — ${h.source}` : '')).join('     •     ')
-      : '';
-
-    return [financialText, pengumumanText].filter(Boolean).join('     •     ');
+    const segments: TickerSegment[] = [];
+    if (financialText) segments.push({ text: financialText, important: false });
+    if (activeTickerCategories.includes('pengumuman')) {
+      for (const h of contentByCategory.pengumuman) {
+        segments.push({ text: h.text + (h.source ? ` — ${h.source}` : ''), important: !!h.isImportant });
+      }
+    }
+    return segments;
   }, [tvFeed, activeTickerCategories, contentByCategory]);
+  const themedTickerText = themedTickerSegments.map((s) => s.text).join('     •     ');
   const themedMarqueeDurationSec = Math.max(20, themedTickerText.length * 0.15);
 
   // Kartu Hadits tema "Tema Lengkap" dibuat running text font besar (bukan kutipan statis kecil) —
@@ -2121,7 +2132,7 @@ export default function DisplayPage() {
             nextEvent={nextEvent}
             countdown={countdown}
             iqomahDelays={iqomahDelays}
-            tickerText={tickerText}
+            tickerSegments={tickerSegments}
             marqueeDurationSec={marqueeDurationSec}
           />
         ) : isThemed ? (
@@ -2144,7 +2155,7 @@ export default function DisplayPage() {
             upcomingSlide={upcomingSlide}
             slideIndex={slideIndex}
             slideCount={visibleSlides.length}
-            tickerText={themedTickerText}
+            tickerSegments={themedTickerSegments}
             marqueeDurationSec={themedMarqueeDurationSec}
             stageItemsCount={stageItems.length}
             onAdvance={() => stageAdvanceRef.current()}
@@ -2224,14 +2235,14 @@ export default function DisplayPage() {
       )}
 
       {/* Tema "paper" & "themed" render running text-nya sendiri. */}
-      {tickerItems.length > 0 && !isPaper && !isThemed && (
+      {tickerSegments.length > 0 && !isPaper && !isThemed && (
         <div className="relative z-10 overflow-hidden border-t border-white/10 bg-black/50 py-6">
           <div
             className="flex w-max whitespace-nowrap text-4xl font-medium"
             style={{ animation: `marquee ${marqueeDurationSec}s linear infinite` }}
           >
-            <span className="pr-24">{tickerText}</span>
-            <span className="pr-24">{tickerText}</span>
+            <span className="pr-24"><TickerLine segments={tickerSegments} /></span>
+            <span className="pr-24"><TickerLine segments={tickerSegments} /></span>
           </div>
         </div>
       )}

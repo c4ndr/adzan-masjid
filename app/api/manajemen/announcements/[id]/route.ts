@@ -20,6 +20,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const data: Record<string, unknown> = {};
   if (typeof body?.text === 'string' && body.text.trim()) data.text = body.text.trim();
   if (typeof body?.isActive === 'boolean') data.isActive = body.isActive;
+  if (typeof body?.isImportant === 'boolean') data.isImportant = body.isImportant;
   if (Number.isFinite(Number(body?.sortOrder))) data.sortOrder = Math.round(Number(body.sortOrder));
 
   if (Object.keys(data).length === 0) return NextResponse.json({ error: 'Tidak ada perubahan' }, { status: 400 });

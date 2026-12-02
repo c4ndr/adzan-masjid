@@ -5,8 +5,8 @@ import { requireAction } from '@/lib/manajemen/guard';
 import { writeAuditLog } from '@/lib/manajemen/audit';
 import { getClientIp } from '@/lib/manajemen/request-ip';
 
-function serialize(a: { id: bigint; text: string; isActive: boolean; sortOrder: number }) {
-  return { id: a.id.toString(), text: a.text, isActive: a.isActive, sortOrder: a.sortOrder };
+function serialize(a: { id: bigint; text: string; isActive: boolean; isImportant: boolean; sortOrder: number }) {
+  return { id: a.id.toString(), text: a.text, isActive: a.isActive, isImportant: a.isImportant, sortOrder: a.sortOrder };
 }
 
 export async function GET(req: NextRequest) {
@@ -39,7 +39,12 @@ export async function POST(req: NextRequest) {
   if ('error' in guard) return guard.error;
 
   const announcement = await prisma.announcement.create({
-    data: { mosqueId, text, sortOrder: await prisma.announcement.count({ where: { mosqueId } }) },
+    data: {
+      mosqueId,
+      text,
+      isImportant: body?.isImportant === true,
+      sortOrder: await prisma.announcement.count({ where: { mosqueId } }),
+    },
   });
 
   await writeAuditLog({
