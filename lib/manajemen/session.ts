@@ -5,7 +5,7 @@ import { prisma } from '@/lib/db';
 export const SESSION_COOKIE = 'manajemen_session';
 const INACTIVITY_LIMIT_MS = 8 * 60 * 60 * 1000; // BR 8.3: kedaluwarsa 8 jam tidak aktif
 
-function hashToken(token: string): string {
+export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 

@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { toast } from 'sonner';
 
 export default function GantiPasswordPage() {
-  const { user, logout } = useManajemenAuth();
+  const { user, refresh } = useManajemenAuth();
   const router = useRouter();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -32,9 +32,12 @@ export default function GantiPasswordPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Gagal mengganti password');
-      toast.success('Password berhasil diganti — silakan masuk lagi');
-      await logout();
-      router.replace('/manajemen/login');
+      toast.success('Password berhasil diganti');
+      // Sesi saat ini TIDAK dicabut server (lihat change-password/route.ts) -- cukup refresh
+      // state user (supaya mustResetPassword jadi false, tidak dipantul balik ke sini oleh
+      // layout.tsx) lalu lanjut ke dashboard, tanpa perlu masuk ulang.
+      await refresh();
+      router.replace('/manajemen');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Gagal mengganti password');
     } finally {

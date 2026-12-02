@@ -24,8 +24,9 @@ export default function ManajemenLoginPage() {
       await login(email, password);
       // "next" diisi Shell (app/manajemen/layout.tsx) waktu nendang ke sini karena belum login —
       // dibatasi harus diawali "/manajemen/" supaya tidak bisa dipakai redirect ke situs lain.
+      // Default ke dashboard (bukan Pengurus & Akses) kalau tidak ada "next" spesifik.
       const next = searchParams.get('next');
-      router.replace(next && next.startsWith('/manajemen/') ? next : '/manajemen/pengurus');
+      router.replace(next && next.startsWith('/manajemen/') ? next : '/manajemen');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Gagal masuk');
     } finally {

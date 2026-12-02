@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
 import { prisma } from '@/lib/db';
-import { getCurrentUser } from '@/lib/manajemen/session';
+import { getCurrentUser, hashToken, SESSION_COOKIE } from '@/lib/manajemen/session';
 import { verifyPassword, hashPassword, validatePasswordStrength } from '@/lib/manajemen/password';
 import { writeAuditLog } from '@/lib/manajemen/audit';
 import { getClientIp } from '@/lib/manajemen/request-ip';
@@ -24,14 +25,22 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Password sekarang salah' }, { status: 400 });
   }
 
+  // Sesi yang sedang dipakai sekarang SENGAJA dikecualikan (2 Des 2026, permintaan pemilik) —
+  // berbeda dari reset oleh Ketua (yang mencabut semua sesi karena pemiliknya belum tentu
+  // yang mengetik di situ). Di sini orangnya sudah membuktikan tahu password LAMA, jadi aman
+  // dibiarkan tetap login dan langsung lanjut ke dashboard tanpa diminta masuk ulang.
+  const store = await cookies();
+  const currentTokenHash = hashToken(store.get(SESSION_COOKIE)?.value ?? '');
+
   await prisma.$transaction([
     prisma.user.update({
       where: { id: user.id },
       data: { passwordHash: await hashPassword(newPassword), mustResetPassword: false },
     }),
-    // Termasuk sesi yang sedang dipakai sekarang -- password berubah, wajib login ulang
-    // dengan password baru (sama seperti pola reset lama sebelum dipensiunkan).
-    prisma.session.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } }),
+    prisma.session.updateMany({
+      where: { userId: user.id, revokedAt: null, tokenHash: { not: currentTokenHash } },
+      data: { revokedAt: new Date() },
+    }),
   ]);
 
   await writeAuditLog({
