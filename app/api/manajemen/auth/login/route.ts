@@ -16,8 +16,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Email dan password wajib diisi' }, { status: 400 });
   }
 
-  // BR 8.2: 5 percobaan gagal / 15 menit per email dan per IP.
-  if (await isLoginLocked(email, ip)) {
+  // BR 8.2: 5 percobaan gagal / 15 menit per email.
+  if (await isLoginLocked(email)) {
     return NextResponse.json(
       { error: 'Terlalu banyak percobaan gagal. Coba lagi dalam beberapa menit.' },
       { status: 429 }
