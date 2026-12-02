@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { prisma } from '@/lib/db';
 import { verifyPassword } from '@/lib/manajemen/password';
 import { createSession, SESSION_COOKIE } from '@/lib/manajemen/session';
-import { isLoginLocked, recordLoginAttempt } from '@/lib/manajemen/rate-limit';
+import { recordLoginAttempt } from '@/lib/manajemen/rate-limit';
 import { getClientIp } from '@/lib/manajemen/request-ip';
 
 export async function POST(req: NextRequest) {
@@ -16,14 +16,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Email dan password wajib diisi' }, { status: 400 });
   }
 
-  // BR 8.2: 5 percobaan gagal / 15 menit per email.
-  if (await isLoginLocked(email)) {
-    return NextResponse.json(
-      { error: 'Terlalu banyak percobaan gagal. Coba lagi dalam beberapa menit.' },
-      { status: 429 }
-    );
-  }
-
+  // BR 8.2 (lockout per akun/IP) dicabut total 2 Des 2026 atas permintaan eksplisit pemilik --
+  // tidak ada batasan percobaan login sama sekali lagi. recordLoginAttempt() di bawah tetap
+  // jalan buat audit log (viewAuditLog), cuma tidak lagi dipakai buat memblokir apa pun.
   const user = await prisma.user.findUnique({ where: { email } });
   const ok = user ? await verifyPassword(password, user.passwordHash) : false;
 

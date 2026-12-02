@@ -1,47 +1,37 @@
 import { describe, it, expect, beforeEach, afterAll } from 'vitest';
 import { prisma, resetDb } from './db-helpers';
-import { isLoginLocked, recordLoginAttempt } from '@/lib/manajemen/rate-limit';
+import { recordLoginAttempt } from '@/lib/manajemen/rate-limit';
 
 beforeEach(resetDb);
 afterAll(async () => {
   await prisma.$disconnect();
 });
 
-describe('Login terkunci setelah 5 gagal per email (BR 8.2)', () => {
-  it('belum terkunci di percobaan ke-4', async () => {
-    const email = 'gagal@test.local';
-    for (let i = 0; i < 4; i++) {
-      await recordLoginAttempt({ email, ipAddress: '10.0.0.1', success: false });
-    }
-    expect(await isLoginLocked(email)).toBe(false);
+// BR 8.2 (lockout per email/IP) dicabut total 2 Des 2026 atas permintaan eksplisit pemilik --
+// tidak ada batasan percobaan login sama sekali. recordLoginAttempt() sekarang cuma menulis
+// audit log, jadi yang diuji di sini cuma itu (tidak ada lagi fungsi blokir untuk diuji).
+describe('recordLoginAttempt: audit log percobaan login (tanpa blokir apa pun)', () => {
+  it('percobaan gagal tercatat sebagai login.failed', async () => {
+    await recordLoginAttempt({ email: 'gagal@test.local', ipAddress: '10.0.0.1', success: false });
+    const log = await prisma.auditLog.findFirst({ where: { action: 'login.failed', entityId: 'gagal@test.local' } });
+    expect(log).not.toBeNull();
+    expect(log?.ipAddress).toBe('10.0.0.1');
   });
 
-  it('terkunci di percobaan ke-5', async () => {
-    const email = 'gagal2@test.local';
-    for (let i = 0; i < 5; i++) {
-      await recordLoginAttempt({ email, ipAddress: '10.0.0.2', success: false });
-    }
-    expect(await isLoginLocked(email)).toBe(true);
+  it('percobaan sukses tercatat sebagai login.success dengan userId', async () => {
+    const user = await prisma.user.create({ data: { name: 'U', email: 'sukses@test.local', passwordHash: 'x' } });
+    await recordLoginAttempt({ email: user.email, ipAddress: '10.0.0.2', success: true, userId: user.id });
+    const log = await prisma.auditLog.findFirst({ where: { action: 'login.success', entityId: user.email } });
+    expect(log).not.toBeNull();
+    expect(log?.userId).toBe(user.id);
   });
 
-  // Sengaja TIDAK ada lockout per IP (dicopot 2 Des 2026) -- pengurus masjid ini berbagi
-  // 1 IP publik yang sama, jadi kesalahan password 1 orang di 1 akun tidak boleh ikut
-  // mengunci akun pengurus lain yang berbeda sama sekali dari IP yang sama.
-  it('email lain dari IP yang sama TIDAK ikut terkunci', async () => {
-    const ip = '10.0.0.3';
-    for (let i = 0; i < 5; i++) {
-      await recordLoginAttempt({ email: `beda-${i}@test.local`, ipAddress: ip, success: false });
+  it('percobaan berkali-kali gagal untuk akun yang sama TIDAK diblokir', async () => {
+    const email = 'gagal-berkali@test.local';
+    for (let i = 0; i < 20; i++) {
+      await recordLoginAttempt({ email, ipAddress: '10.0.0.3', success: false });
     }
-    expect(await isLoginLocked('baru@test.local')).toBe(false);
-  });
-
-  it('login sukses tidak ikut dihitung sebagai percobaan gagal', async () => {
-    const email = 'sukses@test.local';
-    const user = await prisma.user.create({ data: { name: 'U', email, passwordHash: 'x' } });
-    for (let i = 0; i < 4; i++) {
-      await recordLoginAttempt({ email, ipAddress: '10.0.0.4', success: false });
-    }
-    await recordLoginAttempt({ email, ipAddress: '10.0.0.4', success: true, userId: user.id });
-    expect(await isLoginLocked(email)).toBe(false);
+    const count = await prisma.auditLog.count({ where: { action: 'login.failed', entityId: email } });
+    expect(count).toBe(20);
   });
 });

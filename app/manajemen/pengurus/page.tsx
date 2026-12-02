@@ -140,6 +140,20 @@ export default function PengurusPage() {
         <p style={{ color: '#5B635C' }}>Kelola siapa yang punya akses ke panel ini dan perannya.</p>
       </div>
 
+      {/* Password bawaan SELALU tetap "12345678" (DEFAULT_RESET_PASSWORD, lib/manajemen/password.ts)
+          -- dipakai setiap kali pengurus baru dibuat tanpa isi password manual, atau lewat
+          "Reset ke password bawaan" di bawah. Ditampilkan permanen di sini (bukan cuma sekali
+          lewat kartu kuning setelah aksi) atas permintaan pemilik, supaya tidak perlu reset
+          dulu buat sekadar mengingat apa password bawaannya. Pemiliknya tetap wajib ganti
+          sendiri lewat "Ganti Password" begitu login (mustResetPassword dipaksa true). */}
+      <Card style={{ borderColor: '#B0C4B1', background: '#EAF3EA' }}>
+        <CardContent className="py-3">
+          <p className="text-sm" style={{ color: '#14532D' }}>
+            Password bawaan untuk pengurus baru / reset password: <strong className="font-mono">12345678</strong>
+          </p>
+        </CardContent>
+      </Card>
+
       {passwordNotice && (
         <Card style={{ borderColor: '#B7832B', background: '#FBF0DC' }}>
           <CardContent className="space-y-2 py-4">
