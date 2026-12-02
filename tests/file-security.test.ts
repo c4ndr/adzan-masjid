@@ -35,7 +35,7 @@ describe('Upload bukti transaksi: validasi dari ISI file, bukan nama/ekstensi', 
   });
 });
 
-describe('BR 8.8: media slide Tampilan TV dibatasi ukuran (5 MB gambar / 200 MB video)', () => {
+describe('BR 8.8: media slide Tampilan TV dibatasi ukuran (20 MB gambar / 200 MB video)', () => {
   // Cuma uji jalur TOLAK (tidak pernah sampai nulis file ke disk) — jalur terima butuh
   // tulis file sungguhan ke /home/candra/adzan-masjid-uploads, di luar lingkup unit test.
   it('tipe file tidak didukung ditolak', async () => {
@@ -44,10 +44,11 @@ describe('BR 8.8: media slide Tampilan TV dibatasi ukuran (5 MB gambar / 200 MB 
     expect('error' in result).toBe(true);
   });
 
-  it('gambar lebih dari 5 MB ditolak', async () => {
-    const file = new File([new Uint8Array(6 * 1024 * 1024)], 'besar.jpg');
+  it('gambar lebih dari 20 MB ditolak', async () => {
+    const file = new File([new Uint8Array(1)], 'besar.jpg');
+    Object.defineProperty(file, 'size', { value: 21 * 1024 * 1024 });
     const result = await saveDisplayMedia(file);
-    expect(result).toEqual({ error: 'Ukuran file maksimal 5 MB' });
+    expect(result).toEqual({ error: 'Ukuran file maksimal 20 MB' });
   });
 
   it('video lebih dari 200 MB ditolak', async () => {

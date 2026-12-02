@@ -14,9 +14,11 @@ import { UPLOADS_DIR as DISPLAY_UPLOADS_DIR } from '@/lib/uploads-fs';
 const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif']);
 const VIDEO_EXT = new Set(['.mp4', '.webm', '.mov']);
 const MEDIA_EXT = new Set([...IMAGE_EXT, ...VIDEO_EXT]);
-// BR 8.8: batas 5 MB (gambar) dan 200 MB (video) — sebelumnya cuma dicek ekstensi, tanpa
-// batas ukuran sama sekali (Route Handler App Router tidak punya limit body bawaan).
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+// BR 8.8: batas ukuran upload (sebelumnya cuma dicek ekstensi, tanpa batas ukuran sama
+// sekali — Route Handler App Router tidak punya limit body bawaan). Batas gambar dinaikkan
+// dari 5 MB ke 20 MB (2 Des 2026) — foto kamera HP modern (48MP+) sering 8-15 MB, 5 MB
+// terlalu kecil dan bikin upload gagal terus-menerus untuk kasus yang wajar.
+const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
 
 function sanitizeFileName(originalName: string): string {
@@ -53,7 +55,7 @@ export async function saveDisplayMedia(file: File): Promise<{ fileName: string }
 
   const maxBytes = IMAGE_EXT.has(ext) ? MAX_IMAGE_BYTES : MAX_VIDEO_BYTES;
   if (file.size > maxBytes) {
-    return { error: `Ukuran file maksimal ${IMAGE_EXT.has(ext) ? '5 MB' : '200 MB'}` };
+    return { error: `Ukuran file maksimal ${IMAGE_EXT.has(ext) ? '20 MB' : '200 MB'}` };
   }
 
   await mkdir(DISPLAY_UPLOADS_DIR, { recursive: true });
