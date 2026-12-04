@@ -19,6 +19,7 @@ export type ManagementAction =
   | 'openWaqfDocuments'
   | 'manageDutySchedules'
   | 'manageTvDisplay'
+  | 'manageCctv'
   | 'viewAuditLog'
   | 'mosqueSettings';
 
@@ -43,6 +44,9 @@ const ROLE_ACTIONS: Record<ManagementAction, MemberRole[]> = {
   openWaqfDocuments: ['chair', 'secretary'],
   manageDutySchedules: ['chair', 'secretary'],
   manageTvDisplay: ['chair', 'secretary', 'tv_operator'],
+  // Sengaja tidak termasuk tv_operator — CCTV lebih sensitif (rekaman live jamaah/bangunan)
+  // dibanding sekadar atur konten TV. Mudah diubah kalau Candra mau peran lain ikut akses.
+  manageCctv: ['chair', 'secretary'],
   viewAuditLog: ['chair', 'treasurer'],
   mosqueSettings: ['chair'],
 };

@@ -22,6 +22,7 @@ import {
   Settings,
   ChevronDown,
   KeyRound,
+  Camera,
   type LucideIcon,
 } from 'lucide-react';
 import { ManajemenAuthProvider, useManajemenAuth, useActiveMembership } from '@/lib/manajemen/auth-context';
@@ -68,6 +69,7 @@ const NAV_GROUPS: { label: string | null; icon?: LucideIcon; items: NavLeaf[] }[
       { href: '/manajemen/tampilan', label: 'Tampilan TV', icon: Tv, requiredAction: 'manageTvDisplay' },
       { href: '/manajemen/konten', label: 'Konten TV', icon: Megaphone, requiredAction: 'manageTvDisplay' },
       { href: '/manajemen/kepengurusan', label: 'Kepengurusan Masjid', icon: Network, requiredAction: 'manageTvDisplay' },
+      { href: '/manajemen/cctv', label: 'CCTV', icon: Camera, requiredAction: 'manageCctv' },
     ],
   },
   {

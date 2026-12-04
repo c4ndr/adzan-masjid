@@ -300,35 +300,42 @@ function topCategories(
 // BR-51/BR-52: cuma data yang diizinkan PRD bagian 7 yang masuk sini — tidak ada transaksi
 // satuan, nama donatur, email, HP, atau bukti. BR-53: friday_report null di luar jendelanya.
 export async function buildDisplayFeed(mosqueId: bigint) {
-  const [mosque, settings, theme, funds, infaqJumatLast, tickers, slides, announcements, committee, weeklyClasses] = await Promise.all([
-    prisma.mosque.findUnique({ where: { id: mosqueId } }),
-    prisma.tvDisplaySettings.findUnique({ where: { mosqueId } }),
-    prisma.displayTheme.findUnique({ where: { mosqueId } }),
-    prisma.fund.findMany({ where: { mosqueId, isActive: true }, orderBy: { sortOrder: 'asc' } }),
-    prisma.transaction.findFirst({
-      where: { mosqueId, status: 'approved', category: { name: 'Infaq Jumat' } },
-      orderBy: { trxDate: 'desc' },
-    }),
-    prisma.contentTicker.findMany({ where: { mosqueId, isActive: true }, orderBy: { sortOrder: 'asc' } }),
-    prisma.displaySlide.findMany({
-      where: { mosqueId, isActive: true },
-      include: { program: true },
-      orderBy: { sortOrder: 'asc' },
-    }),
-    // Fase 3 unifikasi: konten publik pindahan Firestore (announcements/pengurusMasjid/jadwalKajian).
-    prisma.announcement.findMany({
-      where: { mosqueId, isActive: true },
-      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
-    }),
-    prisma.mosqueCommittee.findMany({
-      where: { mosqueId },
-      orderBy: [{ level: 'asc' }, { sortOrder: 'asc' }, { id: 'asc' }],
-    }),
-    prisma.weeklyClass.findMany({
-      where: { mosqueId, isActive: true },
-      orderBy: [{ dayOfWeek: 'asc' }, { id: 'asc' }],
-    }),
-  ]);
+  const [mosque, settings, theme, funds, infaqJumatLast, tickers, slides, announcements, committee, weeklyClasses, cctvCameras] =
+    await Promise.all([
+      prisma.mosque.findUnique({ where: { id: mosqueId } }),
+      prisma.tvDisplaySettings.findUnique({ where: { mosqueId } }),
+      prisma.displayTheme.findUnique({ where: { mosqueId } }),
+      prisma.fund.findMany({ where: { mosqueId, isActive: true }, orderBy: { sortOrder: 'asc' } }),
+      prisma.transaction.findFirst({
+        where: { mosqueId, status: 'approved', category: { name: 'Infaq Jumat' } },
+        orderBy: { trxDate: 'desc' },
+      }),
+      prisma.contentTicker.findMany({ where: { mosqueId, isActive: true }, orderBy: { sortOrder: 'asc' } }),
+      prisma.displaySlide.findMany({
+        where: { mosqueId, isActive: true },
+        include: { program: true },
+        orderBy: { sortOrder: 'asc' },
+      }),
+      // Fase 3 unifikasi: konten publik pindahan Firestore (announcements/pengurusMasjid/jadwalKajian).
+      prisma.announcement.findMany({
+        where: { mosqueId, isActive: true },
+        orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+      }),
+      prisma.mosqueCommittee.findMany({
+        where: { mosqueId },
+        orderBy: [{ level: 'asc' }, { sortOrder: 'asc' }, { id: 'asc' }],
+      }),
+      prisma.weeklyClass.findMany({
+        where: { mosqueId, isActive: true },
+        orderBy: [{ dayOfWeek: 'asc' }, { id: 'asc' }],
+      }),
+      // Sama pola dengan pengurus/kajian di bawah: disintesis jadi StageItem di client, BUKAN
+      // row DisplaySlide — hanya kamera yang di-toggle "sertakan di slide TV" yang ikut rotasi.
+      prisma.cctvCamera.findMany({
+        where: { mosqueId, isActive: true, includeInSlideRotation: true },
+        orderBy: { sortOrder: 'asc' },
+      }),
+    ]);
 
   if (!mosque) return null;
 
@@ -479,5 +486,12 @@ export async function buildDisplayFeed(mosqueId: bigint) {
       : null,
     friday_report: fridayReport,
     slides: slideData,
+    // stream_path cuma nama path mediamtx (RTSP url asli tidak pernah keluar ke client) —
+    // client susun jadi "/api/display/cctv/<stream_key>/index.m3u8" (lihat cctv-slide.tsx).
+    cctv_cameras: cctvCameras.map((c) => ({
+      stream_key: c.streamKey,
+      name: c.name,
+      duration_seconds: c.durationSeconds,
+    })),
   };
 }

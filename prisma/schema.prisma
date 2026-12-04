@@ -69,6 +69,7 @@ model Mosque {
   committeeMembers  MosqueCommittee[]
   weeklyClasses     WeeklyClass[]
   apkRelease        ApkRelease?
+  cctvCameras       CctvCamera[]
 
   @@map("mosques")
 }
@@ -516,6 +517,25 @@ model DisplaySlide {
 
   @@index([mosqueId])
   @@map("display_slides")
+}
+
+model CctvCamera {
+  id                     BigInt   @id @default(autoincrement())
+  mosqueId               BigInt   @map("mosque_id")
+  name                   String
+  streamKey              String   @unique @map("stream_key")
+  rtspUrlEncrypted       String   @db.Text @map("rtsp_url_encrypted")
+  isActive               Boolean  @default(true) @map("is_active")
+  includeInSlideRotation Boolean  @default(false) @map("include_in_slide_rotation")
+  durationSeconds        Int      @default(20) @map("duration_seconds")
+  sortOrder              Int      @default(0) @map("sort_order")
+  createdAt              DateTime @default(now()) @map("created_at")
+  updatedAt              DateTime @updatedAt @map("updated_at")
+
+  mosque Mosque @relation(fields: [mosqueId], references: [id])
+
+  @@index([mosqueId])
+  @@map("cctv_cameras")
 }
 
 enum ContentTickerCategory {

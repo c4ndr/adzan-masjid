@@ -36,6 +36,7 @@ import { getThemeToken } from '@/lib/theme-tokens';
 import { isSlideScheduledNow } from '@/lib/slide-schedule';
 import { ThemedStage } from '@/components/display/themed-stage';
 import { MediaSlide } from '@/components/display/media-slide';
+import { CctvSlide } from '@/components/display/cctv-slide';
 import { OrgChart } from '@/components/display/org-chart';
 
 const fredoka = Fredoka({ subsets: ['latin'], weight: ['400', '500', '600', '700'] });
@@ -144,6 +145,7 @@ interface TvFeed {
   last_friday_infaq: { date: string; amount: number } | null;
   friday_report: TvFeedFridayReport | null;
   slides: TvFeedSlide[];
+  cctv_cameras: { stream_key: string; name: string; duration_seconds: number }[];
 }
 
 const TV_FEED_CATEGORY_MAP: Record<TvFeedContentTicker['category'], ContentCategory> = {
@@ -165,7 +167,8 @@ type StageItem =
   | { kind: 'program_progress'; durationSeconds: number; program: TvFeedProgram }
   | { kind: 'fund_balances'; durationSeconds: number; funds: TvFeedFund[] }
   | { kind: 'qris'; durationSeconds: number; url: string }
-  | { kind: 'tv_announcement'; durationSeconds: number; text: string };
+  | { kind: 'tv_announcement'; durationSeconds: number; text: string }
+  | { kind: 'cctv'; durationSeconds: number; streamKey: string; name: string };
 
 const IDR = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
 
@@ -820,6 +823,7 @@ interface ActiveStageOverlayProps {
   fallbackLogoUrl: string | null;
   mosqueName: string;
   onAdvance: () => void;
+  deviceToken: string | null;
 }
 
 function ActiveStageOverlay({
@@ -833,6 +837,7 @@ function ActiveStageOverlay({
   fallbackLogoUrl,
   mosqueName,
   onAdvance,
+  deviceToken,
 }: ActiveStageOverlayProps) {
   if (!activeStage) return null;
 
@@ -900,6 +905,22 @@ function ActiveStageOverlay({
     return (
       <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/60 p-10">
         <QrisCard url={activeStage.url} accentColor={accentColor} />
+      </div>
+    );
+  }
+
+  if (activeStage.kind === 'cctv') {
+    if (!deviceToken) return null;
+    return (
+      <div className="absolute inset-0 z-10">
+        <CctvSlide
+          key={activeStage.streamKey}
+          streamKey={activeStage.streamKey}
+          name={activeStage.name}
+          deviceToken={deviceToken}
+          onAdvance={onAdvance}
+          stageItemsCount={stageItemsCount}
+        />
       </div>
     );
   }
@@ -1585,6 +1606,11 @@ export default function DisplayPage() {
       }
       // type === 'media' sengaja belum diikutkan — lihat komentar di deklarasi StageItem.
     }
+    // CCTV bukan row display_slides (sama seperti pengurus/kajian di bawah) — cuma kamera yang
+    // ditoggle "sertakan di slide TV" lewat /manajemen/cctv yang sampai di sini.
+    for (const c of tvFeed.cctv_cameras) {
+      items.push({ kind: 'cctv', durationSeconds: c.duration_seconds, streamKey: c.stream_key, name: c.name });
+    }
     return items;
   }, [tvFeed]);
 
@@ -1656,7 +1682,8 @@ export default function DisplayPage() {
                   item.kind === 'program_progress' ||
                   item.kind === 'fund_balances' ||
                   item.kind === 'qris' ||
-                  item.kind === 'tv_announcement'
+                  item.kind === 'tv_announcement' ||
+                  item.kind === 'cctv'
                 ? item.durationSeconds
                 // Gambar (video sudah ditangani cabang di atas) -- dulu SELALU SLIDE_DISPLAY_SEC
                 // (12 detik) tetap, mengabaikan "Durasi (detik)" yang diisi admin saat nambah
@@ -2209,6 +2236,7 @@ export default function DisplayPage() {
             fallbackLogoUrl={fallbackLogoUrl}
             mosqueName={mosqueName}
             onAdvance={() => stageAdvanceRef.current()}
+            deviceToken={deviceToken ?? null}
           />
         )}
 
