@@ -653,48 +653,50 @@ function IqomahScreen({ token, islami, mosque, now, hijri, nextLabel, countdown,
           {mosque?.name || 'Nama Masjid'}
         </div>
 
+        {/* Satu kolom flex dari bawah pita nama sampai tepi bawah -- `justifyContent: space-between`
+            menjamin pengingat shaf/HP tidak pernah numpuk dengan jam hitung mundur di atasnya,
+            berapa pun tinggi kontennya (beda dari absolute top/bottom terpisah sebelumnya). */}
         <div
           style={{
             position: 'absolute',
             left: 0,
             right: 0,
-            top: 215,
+            top: 190,
+            bottom: 40,
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
-            gap: 18,
+            justifyContent: 'space-between',
           }}
         >
-          <p style={{ fontSize: 24, color: token.muted }}>
-            <span style={{ fontWeight: 700, color: token.text }}>{hhmm}</span> · {masehi}
-            {hijri ? ` · ${formatHijriDate(hijri)}` : ''}
-          </p>
-          <p style={{ fontFamily: AMIRI_FONT, fontSize: 44, color: token.accent, direction: 'rtl' }}>إِقَامَةُ الصَّلَاةِ</p>
-          <p style={{ fontFamily: FONT_FAMILY[token.display], fontSize: 36, letterSpacing: 10, color: token.accent, textTransform: 'uppercase' }}>
-            IQAMAH {nextLabel}
-          </p>
-          <p style={{ fontSize: 260, fontWeight: 800, letterSpacing: -8, lineHeight: 1 }}>{countdown}</p>
-          <div style={{ width: 820, height: 10, borderRadius: 10, background: token.line, overflow: 'hidden' }}>
-            <div style={{ height: '100%', background: token.accent, width: `${Math.round(Math.max(0, Math.min(1, iqomahProgress)) * 100)}%` }} />
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18 }}>
+            <p style={{ fontSize: 24, color: token.muted }}>
+              <span style={{ fontWeight: 700, color: token.text }}>{hhmm}</span> · {masehi}
+              {hijri ? ` · ${formatHijriDate(hijri)}` : ''}
+            </p>
+            <p style={{ fontFamily: AMIRI_FONT, fontSize: 44, color: token.accent, direction: 'rtl' }}>إِقَامَةُ الصَّلَاةِ</p>
+            <p style={{ fontFamily: FONT_FAMILY[token.display], fontSize: 36, letterSpacing: 10, color: token.accent, textTransform: 'uppercase' }}>
+              IQAMAH {nextLabel}
+            </p>
+            <p style={{ width: '100%', textAlign: 'center', fontSize: 260, fontWeight: 800, letterSpacing: -8, lineHeight: 1 }}>{countdown}</p>
+            <div style={{ width: 820, height: 10, borderRadius: 10, background: token.line, overflow: 'hidden' }}>
+              <div style={{ height: '100%', background: token.accent, width: `${Math.round(Math.max(0, Math.min(1, iqomahProgress)) * 100)}%` }} />
+            </div>
+            <p style={{ fontSize: 22, color: token.muted }}>
+              Adzan {adzanTimeStr} · Iqamah {iqomahTimeStr}
+            </p>
           </div>
-          <p style={{ fontSize: 22, color: token.muted }}>
-            Adzan {adzanTimeStr} · Iqamah {iqomahTimeStr}
-          </p>
-        </div>
 
-        <div
-          style={{
-            position: 'absolute',
-            left: 0,
-            right: 0,
-            bottom: 82,
-            textAlign: 'center',
-            fontSize: 26,
-            fontWeight: 600,
-            color: token.text,
-          }}
-        >
-          {reminders.join(`  ◆  `)}
+          <div
+            style={{
+              textAlign: 'center',
+              fontSize: 34,
+              fontWeight: 600,
+              color: token.text,
+            }}
+          >
+            {reminders.join(`  ◆  `)}
+          </div>
         </div>
       </>
     );
@@ -725,51 +727,57 @@ function IqomahScreen({ token, islami, mosque, now, hijri, nextLabel, countdown,
         </div>
       </div>
 
+      {/* Satu kolom flex dari bawah header sampai tepi bawah -- `justifyContent: space-between`
+          menjamin kartu pengingat shaf/HP tidak pernah numpuk dengan jam hitung mundur di atasnya,
+          berapa pun tinggi kontennya (beda dari absolute top/bottom terpisah sebelumnya). */}
       <div
         style={{
           position: 'absolute',
           left: 0,
           right: 0,
-          top: 280,
+          top: 150,
+          bottom: 40,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
-          gap: 28,
+          justifyContent: 'space-between',
         }}
       >
-        <LineStar size={72} color={token.accent} />
-        <p style={{ fontFamily: FONT_FAMILY[token.display], fontSize: 34, letterSpacing: 10, color: token.accent, textTransform: 'uppercase' }}>
-          IQAMAH {nextLabel}
-        </p>
-        <p style={{ fontSize: 300, fontWeight: 800, letterSpacing: -8, lineHeight: 1 }}>{countdown}</p>
-        <div style={{ width: 900, height: 10, borderRadius: 10, background: token.line, overflow: 'hidden' }}>
-          <div style={{ height: '100%', background: token.accent, width: `${Math.round(Math.max(0, Math.min(1, iqomahProgress)) * 100)}%` }} />
-        </div>
-        <p style={{ fontSize: 22, color: token.muted }}>
-          Adzan {adzanTimeStr} · Iqamah {iqomahTimeStr}
-        </p>
-      </div>
-
-      <div style={{ position: 'absolute', left: 48, right: 48, bottom: 48, display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 20 }}>
-        {reminders.map((r) => (
-          <div
-            key={r}
-            style={{
-              background: token.surface,
-              border: `1px solid ${token.line}`,
-              borderRadius: token.radius,
-              padding: '24px 28px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 16,
-              fontSize: 26,
-              fontWeight: 600,
-            }}
-          >
-            <LineStar size={40} color={token.accent} />
-            {r}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 28 }}>
+          <LineStar size={72} color={token.accent} />
+          <p style={{ fontFamily: FONT_FAMILY[token.display], fontSize: 34, letterSpacing: 10, color: token.accent, textTransform: 'uppercase' }}>
+            IQAMAH {nextLabel}
+          </p>
+          <p style={{ width: '100%', textAlign: 'center', fontSize: 300, fontWeight: 800, letterSpacing: -8, lineHeight: 1 }}>{countdown}</p>
+          <div style={{ width: 900, height: 10, borderRadius: 10, background: token.line, overflow: 'hidden' }}>
+            <div style={{ height: '100%', background: token.accent, width: `${Math.round(Math.max(0, Math.min(1, iqomahProgress)) * 100)}%` }} />
           </div>
-        ))}
+          <p style={{ fontSize: 22, color: token.muted }}>
+            Adzan {adzanTimeStr} · Iqamah {iqomahTimeStr}
+          </p>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 20, width: '100%', padding: '0 48px' }}>
+          {reminders.map((r) => (
+            <div
+              key={r}
+              style={{
+                background: token.surface,
+                border: `1px solid ${token.line}`,
+                borderRadius: token.radius,
+                padding: '24px 28px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 16,
+                fontSize: 34,
+                fontWeight: 600,
+              }}
+            >
+              <LineStar size={48} color={token.accent} />
+              {r}
+            </div>
+          ))}
+        </div>
       </div>
     </>
   );

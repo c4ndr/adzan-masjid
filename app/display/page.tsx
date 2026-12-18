@@ -1989,7 +1989,11 @@ export default function DisplayPage() {
     const h = Math.floor(diff / 3600000);
     const m = Math.floor((diff % 3600000) / 60000);
     const s = Math.floor((diff % 60000) / 1000);
-    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    const mm = String(m).padStart(2, '0');
+    const ss = String(s).padStart(2, '0');
+    // Iqamah biasanya tinggal hitungan menit -- tampilkan "00:" jam cuma bikin angka
+    // kelihatan nggak center (dominan ke kanan). Jam cuma muncul kalau memang > 0.
+    return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
   }, [nextEvent, now]);
 
   // Dipakai khusus progress bar kartu jam tema "Tema Lengkap" — seberapa jauh waktu sudah
